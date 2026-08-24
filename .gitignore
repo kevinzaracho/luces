@@ -1,0 +1,5 @@
+node_modules
+dist
+config/devices.json
+config/session.json
+.DS_Store

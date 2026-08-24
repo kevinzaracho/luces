@@ -1,0 +1,170 @@
+import express, { type Request, type Response } from 'express';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import QRCode from 'qrcode';
+import { DIST_DIR, devicesStore, sessionStore, type DeviceConfig } from './config.ts';
+import { CloudApi, CloudError, pollLogin, requestQrToken, sessionFromLogin } from './tuya-cloud.ts';
+import { LightManager } from './lights.ts';
+
+const PORT = Number(process.env.PORT ?? 3080);
+const app = express();
+app.use(express.json());
+
+const manager = new LightManager(devicesStore.load());
+manager.on('log', (m: string) => console.log(`[luces] ${m}`));
+manager.start();
+
+// ---- SSE ----
+const clients = new Set<Response>();
+function broadcast(event: string, data: unknown) {
+  const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const c of clients) c.write(msg);
+}
+manager.on('state', (snap) => broadcast('state', snap));
+manager.on('discovery', () => broadcast('discovery', [...manager.discovery.found.values()]));
+
+app.get('/api/events', (req: Request, res: Response) => {
+  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  res.flushHeaders();
+  res.write(`event: snapshot\ndata: ${JSON.stringify(manager.snapshots())}\n\n`);
+  clients.add(res);
+  const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
+  req.on('close', () => {
+    clearInterval(ping);
+    clients.delete(res);
+  });
+});
+
+// ---- estado / control ----
+app.get('/api/status', (_req, res) => {
+  res.json({
+    configured: manager.snapshots().some((s) => s.hasKey),
+    session: Boolean(sessionStore.load()),
+    discovered: [...manager.discovery.found.values()],
+    devices: manager.snapshots(),
+  });
+});
+
+app.get('/api/devices', (_req, res) => res.json(manager.snapshots()));
+
+app.post('/api/devices/:id/set', async (req, res) => {
+  const light = manager.lights.get(req.params.id);
+  if (!light) return res.status(404).json({ error: 'no existe' });
+  try {
+    await light.set(req.body?.values ?? {});
+    res.json(light.snapshot());
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+app.post('/api/devices/:id/refresh', async (req, res) => {
+  const light = manager.lights.get(req.params.id);
+  if (!light) return res.status(404).json({ error: 'no existe' });
+  try {
+    await light.refresh();
+    res.json(light.snapshot());
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+app.post('/api/all/set', async (req, res) => {
+  const values = req.body?.values ?? {};
+  const results = await Promise.allSettled([...manager.lights.values()].map((l) => l.set(values)));
+  res.json({ ok: results.filter((r) => r.status === 'fulfilled').length, total: results.length });
+});
+
+// ---- setup por QR (Smart Life) ----
+app.post('/api/setup/qr', async (req, res) => {
+  const userCode = String(req.body?.userCode ?? '').trim();
+  if (!userCode) return res.status(400).json({ error: 'falta userCode' });
+  try {
+    const token = await requestQrToken(userCode);
+    const text = `tuyaSmart--qrLogin?token=${token}`;
+    const qrDataUrl = await QRCode.toDataURL(text, { width: 320, margin: 1 });
+    res.json({ token, text, qrDataUrl });
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message, code: (e as CloudError).code });
+  }
+});
+
+async function syncFromCloud(): Promise<DeviceConfig[]> {
+  const session = sessionStore.load();
+  if (!session) throw new Error('sin sesión cloud');
+  const api = new CloudApi(session, (s) => sessionStore.save(s));
+  const fresh = await api.fetchAllDevices();
+  const current = new Map(devicesStore.load().map((d) => [d.id, d]));
+  const merged = fresh.map((d) => ({ ...d, ip: current.get(d.id)?.ip, name: current.get(d.id)?.name ?? d.name }));
+  devicesStore.save(merged);
+  manager.load(merged);
+  return merged;
+}
+
+app.get('/api/setup/poll', async (req, res) => {
+  const token = String(req.query.token ?? '');
+  const userCode = String(req.query.userCode ?? '');
+  if (!token || !userCode) return res.status(400).json({ error: 'faltan token/userCode' });
+  try {
+    const r = await pollLogin(token, userCode);
+    if (!r.ok) return res.json({ status: 'pending', code: r.code, msg: r.msg });
+    sessionStore.save(sessionFromLogin(userCode, r.result));
+    const devices = await syncFromCloud();
+    res.json({ status: 'ok', devices: devices.map((d) => ({ id: d.id, name: d.name, hasKey: Boolean(d.key) })) });
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+app.post('/api/setup/sync', async (_req, res) => {
+  try {
+    const devices = await syncFromCloud();
+    res.json({ devices: devices.map((d) => ({ id: d.id, name: d.name, hasKey: Boolean(d.key) })) });
+  } catch (e) {
+    res.status(500).json({ error: (e as Error).message });
+  }
+});
+
+app.post('/api/setup/manual', (req, res) => {
+  const list = (req.body?.devices ?? []) as { id: string; key: string; name?: string; version?: string }[];
+  if (!Array.isArray(list) || !list.length) return res.status(400).json({ error: 'devices vacío' });
+  const current = new Map(devicesStore.load().map((d) => [d.id, d]));
+  for (const d of list) {
+    const prev = current.get(d.id);
+    current.set(d.id, {
+      id: d.id,
+      key: d.key,
+      name: d.name ?? prev?.name ?? d.id,
+      version: d.version ?? prev?.version ?? manager.discovery.found.get(d.id)?.version ?? '3.5',
+      ip: prev?.ip,
+      dps: prev?.dps ?? {},
+      functions: prev?.functions ?? {},
+    });
+  }
+  const merged = [...current.values()];
+  devicesStore.save(merged);
+  manager.load(merged);
+  res.json({ devices: merged.map((d) => ({ id: d.id, name: d.name, hasKey: Boolean(d.key) })) });
+});
+
+app.patch('/api/devices/:id', (req, res) => {
+  const list = devicesStore.load();
+  const d = list.find((x) => x.id === req.params.id);
+  if (!d) return res.status(404).json({ error: 'no existe' });
+  if (typeof req.body?.name === 'string') d.name = req.body.name;
+  devicesStore.save(list);
+  const light = manager.lights.get(d.id);
+  if (light) {
+    light.cfg.name = d.name;
+    light.emit('change');
+  }
+  res.json({ ok: true });
+});
+
+// ---- frontend buildeado ----
+if (existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR));
+  app.get('/{*splat}', (_req, res) => res.sendFile(join(DIST_DIR, 'index.html')));
+}
+
+app.listen(PORT, () => console.log(`[luces] server en http://localhost:${PORT}`));

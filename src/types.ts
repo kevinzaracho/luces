@@ -1,0 +1,25 @@
+export type FunctionSpec = { type: string; values: string };
+
+export type LightSnapshot = {
+  id: string;
+  name: string;
+  ip?: string;
+  version: string;
+  online: boolean;
+  hasKey: boolean;
+  productId?: string;
+  category?: string;
+  dps: Record<string, string>;
+  functions: Record<string, FunctionSpec>;
+  state: Record<string, unknown>;
+  rawDps: Record<string, unknown>;
+};
+
+export type Found = { id: string; ip: string; version: string; productKey?: string; lastSeen: number };
+
+export type Status = {
+  configured: boolean;
+  session: boolean;
+  discovered: Found[];
+  devices: LightSnapshot[];
+};
