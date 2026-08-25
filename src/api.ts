@@ -1,4 +1,4 @@
-import type { Found, LightSnapshot, Status } from './types.ts';
+import type { Found, LightSnapshot, SetupDevice, Status } from './types.ts';
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...init });
@@ -9,20 +9,20 @@ async function req<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   status: () => req<Status>('/api/status'),
-  set: (id: string, values: Record<string, unknown>) =>
-    req<LightSnapshot>(`/api/devices/${id}/set`, { method: 'POST', body: JSON.stringify({ values }) }),
-  setAll: (values: Record<string, unknown>) =>
-    req<{ ok: number; total: number }>('/api/all/set', { method: 'POST', body: JSON.stringify({ values }) }),
+  set: (id: string, values: Record<string, unknown>, transitionMs = 0) =>
+    req<LightSnapshot>(`/api/devices/${id}/set`, { method: 'POST', body: JSON.stringify({ values, transitionMs }) }),
+  setAll: (values: Record<string, unknown>, transitionMs = 0) =>
+    req<{ ok: number; total: number }>('/api/all/set', { method: 'POST', body: JSON.stringify({ values, transitionMs }) }),
   rename: (id: string, name: string) => req(`/api/devices/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   setupQr: (userCode: string) =>
     req<{ token: string; text: string; qrDataUrl: string }>('/api/setup/qr', { method: 'POST', body: JSON.stringify({ userCode }) }),
   setupPoll: (token: string, userCode: string) =>
-    req<{ status: 'pending' | 'ok'; msg?: string; syncError?: string; devices?: { id: string; name: string; hasKey: boolean }[] }>(
+    req<{ status: 'pending' | 'ok'; msg?: string; syncError?: string; devices?: SetupDevice[] }>(
       `/api/setup/poll?token=${encodeURIComponent(token)}&userCode=${encodeURIComponent(userCode)}`,
     ),
-  setupSync: () => req<{ devices: { id: string; name: string; hasKey: boolean }[] }>('/api/setup/sync', { method: 'POST' }),
+  setupSync: () => req<{ devices: SetupDevice[] }>('/api/setup/sync', { method: 'POST' }),
   setupManual: (devices: { id: string; key: string; name?: string }[]) =>
-    req<{ devices: { id: string; name: string; hasKey: boolean }[] }>('/api/setup/manual', { method: 'POST', body: JSON.stringify({ devices }) }),
+    req<{ devices: SetupDevice[] }>('/api/setup/manual', { method: 'POST', body: JSON.stringify({ devices }) }),
 };
 
 export function subscribe(handlers: {

@@ -1,5 +1,6 @@
 import express, { type Request, type Response } from 'express';
 import { existsSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import QRCode from 'qrcode';
 import { DIST_DIR, devicesStore, sessionStore, type DeviceConfig } from './config.ts';
@@ -7,6 +8,13 @@ import { CloudApi, CloudError, pollLogin, requestQrToken, sessionFromLogin } fro
 import { LightManager } from './lights.ts';
 
 const PORT = Number(process.env.PORT ?? 3080);
+
+function lanIps(): string[] {
+  return Object.values(networkInterfaces())
+    .flatMap((l) => l ?? [])
+    .filter((ni) => ni.family === 'IPv4' && !ni.internal)
+    .map((ni) => ni.address);
+}
 const app = express();
 app.use(express.json());
 
@@ -40,6 +48,8 @@ app.get('/api/status', (_req, res) => {
   res.json({
     configured: manager.snapshots().some((s) => s.hasKey),
     session: Boolean(sessionStore.load()),
+    hostIps: lanIps(),
+    port: PORT,
     discovered: [...manager.discovery.found.values()],
     devices: manager.snapshots(),
   });
@@ -51,7 +61,7 @@ app.post('/api/devices/:id/set', async (req, res) => {
   const light = manager.lights.get(req.params.id);
   if (!light) return res.status(404).json({ error: 'no existe' });
   try {
-    await light.set(req.body?.values ?? {});
+    await light.set(req.body?.values ?? {}, Number(req.body?.transitionMs ?? 0));
     res.json(light.snapshot());
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
@@ -71,7 +81,8 @@ app.post('/api/devices/:id/refresh', async (req, res) => {
 
 app.post('/api/all/set', async (req, res) => {
   const values = req.body?.values ?? {};
-  const results = await Promise.allSettled([...manager.lights.values()].map((l) => l.set(values)));
+  const transitionMs = Number(req.body?.transitionMs ?? 0);
+  const results = await Promise.allSettled([...manager.lights.values()].map((l) => l.set(values, transitionMs)));
   res.json({ ok: results.filter((r) => r.status === 'fulfilled').length, total: results.length });
 });
 

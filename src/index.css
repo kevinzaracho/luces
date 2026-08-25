@@ -1,38 +1,157 @@
 @import "tailwindcss";
 
+/* ---- tokens: dark-first (app de luces, se usa de noche); light si el sistema lo pide ---- */
 :root {
   color-scheme: dark;
+  --bg: #151216;
+  --bg-deep: #0f0d11;
+  --surface: #1d191f;
+  --surface-2: #27222a;
+  --surface-3: #332d36;
+  --line: rgba(255, 236, 214, 0.09);
+  --line-strong: rgba(255, 236, 214, 0.18);
+  --text: #f4ede6;
+  --text-2: #c8bfb7;
+  --muted: #8f867f;
+  --amber: #ffb455;
+  --amber-soft: #ffd79a;
+  --amber-ink: #3a2405;
+  --cool: #bcd4ff;
+  --good: #86d9a8;
+  --warn: #ffc46b;
+  --danger: #ff7a6e;
+  --track: rgba(255, 236, 214, 0.12);
+  --thumb: #fff8ef;
+  --shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.7);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f4efe8;
+    --bg-deep: #ebe4da;
+    --surface: #fffcf8;
+    --surface-2: #f3ece3;
+    --surface-3: #e9e0d5;
+    --line: rgba(60, 40, 20, 0.1);
+    --line-strong: rgba(60, 40, 20, 0.2);
+    --text: #221c24;
+    --text-2: #4d4449;
+    --muted: #7a706b;
+    --amber: #e8901f;
+    --amber-soft: #f6c374;
+    --amber-ink: #2a1a04;
+    --cool: #4f7fd8;
+    --good: #2f9d63;
+    --warn: #d18a12;
+    --danger: #d9463a;
+    --track: rgba(60, 40, 20, 0.14);
+    --thumb: #ffffff;
+    --shadow: 0 18px 50px -24px rgba(50, 30, 10, 0.35);
+  }
 }
 
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-deep: var(--bg-deep);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--text);
+  --color-ink-2: var(--text-2);
+  --color-muted: var(--muted);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-amber-ink: var(--amber-ink);
+  --color-cool: var(--cool);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --font-display: "Bricolage Grotesque", "Avenir Next", "Helvetica Neue", system-ui, sans-serif;
+  --font-sans: "Instrument Sans", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --radius-card: 28px;
+}
+
+html {
+  background: var(--bg);
+}
 body {
-  @apply bg-[#0b0b10] text-zinc-100 antialiased;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+h1, h2, h3, .display {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 3px;
 }
 
-input[type="range"] {
+/* ---- sliders ---- */
+input[type="range"].track {
   -webkit-appearance: none;
   appearance: none;
-  height: 10px;
-  border-radius: 9999px;
+  width: 100%;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--track);
   outline: none;
   cursor: pointer;
+  touch-action: none;
 }
-input[type="range"]::-webkit-slider-thumb {
+input[type="range"].track::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 9999px;
-  background: #fff;
-  border: 3px solid #0b0b10;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--thumb);
+  border: 4px solid var(--surface);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 120ms ease;
 }
-input[type="color"] {
-  -webkit-appearance: none;
-  appearance: none;
-  border: none;
-  padding: 0;
-  background: none;
-  cursor: pointer;
+input[type="range"].track:active::-webkit-slider-thumb {
+  transform: scale(1.12);
 }
-input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
-input[type="color"]::-webkit-color-swatch { border: none; border-radius: 9999px; }
+input[type="range"].track::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--thumb);
+  border: 4px solid var(--surface);
+}
+input[type="range"].track:focus-visible {
+  outline-offset: 6px;
+}
+input[type="range"].track:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* ---- misc ---- */
+.glass {
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.pulse {
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

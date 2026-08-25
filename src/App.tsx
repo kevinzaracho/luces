@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, subscribe } from './api.ts';
-import { LightCard } from './components/LightCard.tsx';
-import { MasterBar } from './components/MasterBar.tsx';
-import { Setup } from './components/Setup.tsx';
+import { Header } from './components/Header.tsx';
+import { LampCard } from './components/LampCard.tsx';
+import { MasterPanel } from './components/MasterPanel.tsx';
+import { SetupWizard } from './components/SetupWizard.tsx';
+import { loadPrefs, savePrefs } from './lib/prefs.ts';
 import type { Found, LightSnapshot, Status } from './types.ts';
 
 export default function App() {
@@ -11,6 +13,7 @@ export default function App() {
   const [discovered, setDiscovered] = useState<Found[]>([]);
   const [showSetup, setShowSetup] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [transitionMs, setTransitionMs] = useState(() => loadPrefs().transitionMs);
 
   const load = useCallback(async () => {
     try {
@@ -35,18 +38,21 @@ export default function App() {
 
   if (error && !status) {
     return (
-      <main className="p-6 text-center text-zinc-400">
-        No llego al server ({error}). ¿Corriste <code className="text-zinc-200">pnpm dev</code>?
+      <main className="grid min-h-dvh place-items-center p-6 text-center text-[17px] text-muted">
+        <p>
+          No llego al server ({error}).<br />
+          ¿Corriste <code className="text-ink">pnpm dev</code>?
+        </p>
       </main>
     );
   }
-  if (!status) return <main className="p-6 text-center text-zinc-500">cargando…</main>;
+  if (!status) return <main className="grid min-h-dvh place-items-center text-muted">cargando…</main>;
 
   const configured = lights.some((l) => l.hasKey);
   if (!configured || showSetup) {
     return (
-      <main className="p-5 pb-16">
-        <Setup
+      <main className="px-5 pb-16 pt-8 sm:pt-14">
+        <SetupWizard
           discovered={discovered}
           hasSession={status.session}
           onDone={() => {
@@ -59,18 +65,24 @@ export default function App() {
     );
   }
 
+  const onlineCount = lights.filter((l) => l.online).length;
   return (
-    <main className="mx-auto max-w-4xl p-5 pb-16">
-      <header className="mb-5 flex items-center justify-between">
-        <h1 className="text-2xl font-bold">luces</h1>
-        <button onClick={() => setShowSetup(true)} className="text-sm text-zinc-400 hover:text-zinc-200">
-          setup
-        </button>
-      </header>
-      <MasterBar lights={lights} />
+    <main className="mx-auto max-w-[1100px] px-4 pb-16 pt-6 sm:px-6 sm:pt-10">
+      <Header
+        status={status}
+        onlineCount={onlineCount}
+        total={lights.length}
+        transitionMs={transitionMs}
+        onTransition={(ms) => {
+          setTransitionMs(ms);
+          savePrefs({ transitionMs: ms });
+        }}
+        onSetup={() => setShowSetup(true)}
+      />
+      <MasterPanel lights={lights} transitionMs={transitionMs} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {lights.map((l) => (
-          <LightCard key={l.id} light={l} />
+        {lights.map((l, i) => (
+          <LampCard key={l.id} light={l} transitionMs={transitionMs} index={i} />
         ))}
       </div>
     </main>

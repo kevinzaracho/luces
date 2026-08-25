@@ -10,15 +10,40 @@ pnpm build && pnpm start   # todo servido desde :3080 (para dejarlo corriendo)
 pnpm scan       # lista los dispositivos Tuya que broadcastean en la LAN
 ```
 
-## Cómo funciona
+## Cómo funciona (todo local)
 
 - Las luces son Tuya WiFi, protocolo **3.5**: hablan por TCP 6668 en la LAN con AES-GCM,
   usando una **local key** por dispositivo que asigna la nube Tuya al vincularlas.
-- Sin la key no se puede ni leer el estado (el bulb corta el socket en el handshake).
-- Con la key, todo es 100 % local: el server abre un socket persistente a cada luz,
-  recibe los cambios en tiempo real y los empuja al front por SSE.
-- Las IPs se descubren solas escuchando los broadcasts UDP (6666/6667/7000), así que
-  no importa si el router les cambia la IP.
+- Con la key, todo pasa en tu red: el server abre un socket persistente a cada luz, recibe
+  los cambios en tiempo real (también los que hace Smart Life o Google Home) y los empuja
+  al front por SSE. Ningún toque tuyo sale a internet.
+- Las IPs se descubren solas escuchando los broadcasts UDP (6666/6667/7000).
+- Cada bulb acepta **una sola conexión local** a la vez: si la app Smart Life en el mismo
+  WiFi se conecta en local, puede patear al server unos segundos (reconecta solo).
+- Smart Life y Google Home siguen funcionando igual: el bulb mantiene su conexión propia a
+  la nube (MQTT). Esta app no desvincula nada; conviven.
+
+## Desde el celu, desde afuera, siempre prendido
+
+- **Mismo WiFi:** abrí `http://<ip-de-la-mac>:3080` (la ves en Ajustes → "Desde el celu") y
+  agregala a la pantalla de inicio: es PWA, queda como app.
+- **Desde afuera:** una VPN a casa. Lo más simple es [Tailscale](https://tailscale.com):
+  se instala en la Mac y en el celu, y abrís `http://<nombre-de-la-mac>:3080` desde cualquier
+  lado como si estuvieras en casa. Cero puertos abiertos en el router, cero exposición pública.
+  (El router del ISP está detrás de CGNAT, así que port-forwarding no es opción igual.)
+- **Siempre corriendo:** `pnpm build && zsh deploy/install-launchagent.sh` instala un
+  LaunchAgent que arranca el server con la sesión y lo relanza si muere
+  (`--remove` para sacarlo). Log en `~/Library/Logs/luces.log`.
+
+## Funciones
+
+- Prender/apagar, brillo, temperatura (2700 K–6500 K) y color (tono/saturación/brillo) por luz.
+- "Todas las luces": encendido general, brillo general y escenas (Noche, Relax, Lectura, Día,
+  Peli, Fiesta).
+- **Transición** configurable (Ajustes): instantánea, suave, lenta, muy lenta. La hace esta app
+  interpolando pasos hacia cada lámpara.
+- Por luz (⋯): renombrar, **temporizador** (apagar/prender sola en 15 min…3 h; lo cuenta el
+  bulb), **no molestar** (tras un corte de luz se queda apagada), datos del dispositivo.
 
 ## Primer uso (una sola vez)
 
@@ -40,7 +65,7 @@ Alternativa: si ya tenés las keys (ej. de iot.tuya.com / `tinytuya wizard`), pe
 |---|---|---|
 | GET | `/api/status` | config, sesión cloud, descubiertos, estado de cada luz |
 | GET | `/api/events` | SSE: `snapshot`, `state`, `discovery` |
-| POST | `/api/devices/:id/set` | `{ values: { switch_led: true, bright_value_v2: 500 } }` |
+| POST | `/api/devices/:id/set` | `{ values: { switch_led: true, bright_value_v2: 500 }, transitionMs?: 400 }` |
 | POST | `/api/all/set` | mismo body, a todas |
 | POST | `/api/devices/:id/refresh` | re-lee los DPs |
 | PATCH | `/api/devices/:id` | `{ name }` |
@@ -63,7 +88,10 @@ server/
   tuya-cloud.ts  port de la API "sharing" de Smart Life (login QR + firma de requests)
   config.ts      config/devices.json y config/session.json
   scan.ts        CLI: pnpm scan
+shared/colour.ts   HSV ↔ hex ↔ formato Tuya, interpolación (lo usan server y front)
 src/
-  App.tsx, components/{LightCard,MasterBar,Setup}.tsx, lib/light.ts (rangos, color HSV↔hex)
+  App.tsx, components/{LampCard,MasterPanel,Header,SetupWizard,ui}.tsx,
+  lib/{light,scenes,prefs}.ts
+deploy/install-launchagent.sh   dejarlo corriendo siempre en la Mac
 docs/INVESTIGACION.md   qué se probó, qué se descubrió, alternativas (BLE, APK, flasheo)
 ```

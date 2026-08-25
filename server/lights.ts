@@ -2,12 +2,18 @@ import { EventEmitter } from 'node:events';
 import TuyAPI from 'tuyapi';
 import type { DeviceConfig } from './config.ts';
 import { Discovery } from './discovery.ts';
+import { decodeColour, encodeColour, lerpHsv } from '../shared/colour.ts';
 
 type Dps = Record<string, unknown>;
 
 const CONNECT_TIMEOUT_MS = 8000;
 const RECONNECT_MS = 10_000;
 const REFRESH_TIMEOUT_MS = 6000;
+const FADE_STEP_MS = 90;
+const FADE_MAX_STEPS = 30;
+const FADE_CODES = new Set(['bright_value_v2', 'bright_value', 'temp_value_v2', 'temp_value']);
+const COLOUR_CODES = new Set(['colour_data_v2', 'colour_data']);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Mapeos por defecto para lámparas Tuya cuando no hay config de la nube.
 const DEFAULT_DPS_V2: Record<string, string> = {
@@ -172,8 +178,9 @@ export class Light extends EventEmitter {
     this.emit('change');
   }
 
-  /** values: { code -> value } (o dpId directo si no hay mapeo) */
-  async set(values: Record<string, unknown>) {
+  private fadeToken = 0;
+
+  private async send(values: Record<string, unknown>) {
     if (!this.dev || !this.online) throw new Error('offline');
     const codeToDp: Record<string, string> = {};
     for (const [dp, code] of Object.entries(this.dpMap)) codeToDp[code] = dp;
@@ -182,6 +189,48 @@ export class Light extends EventEmitter {
     await this.dev.set({ multiple: true, data, shouldWaitForResponse: false });
     Object.assign(this.rawDps, data);
     this.emit('change');
+  }
+
+  /**
+   * values: { code -> value } (o dpId directo si no hay mapeo).
+   * transitionMs > 0: brillo/temperatura/color se interpolan en pasos desde el estado actual.
+   */
+  async set(values: Record<string, unknown>, transitionMs = 0) {
+    if (!this.dev || !this.online) throw new Error('offline');
+    const token = ++this.fadeToken;
+    const state = this.state;
+    const wasOn = Boolean(state.switch_led ?? state.switch ?? true);
+    const immediate: Record<string, unknown> = {};
+    const fades: { code: string; from: number; to: number }[] = [];
+    const colourFades: { code: string; from: ReturnType<typeof decodeColour>; to: ReturnType<typeof decodeColour> }[] = [];
+    for (const [code, v] of Object.entries(values)) {
+      const cur = state[code];
+      if (transitionMs >= 2 * FADE_STEP_MS && wasOn && FADE_CODES.has(code) && typeof v === 'number' && typeof cur === 'number' && cur !== v) {
+        fades.push({ code, from: cur, to: v });
+      } else if (transitionMs >= 2 * FADE_STEP_MS && wasOn && COLOUR_CODES.has(code) && typeof v === 'string' && typeof cur === 'string') {
+        const version = code.endsWith('_v2') ? 'v2' : 'v1';
+        const from = decodeColour(version, cur);
+        const to = decodeColour(version, v);
+        if (from && to && state.work_mode === 'colour') colourFades.push({ code, from, to });
+        else immediate[code] = v;
+      } else {
+        immediate[code] = v;
+      }
+    }
+    if (Object.keys(immediate).length) await this.send(immediate);
+    if (!fades.length && !colourFades.length) return;
+
+    const steps = Math.max(2, Math.min(FADE_MAX_STEPS, Math.round(transitionMs / FADE_STEP_MS)));
+    const stepMs = transitionMs / steps;
+    for (let i = 1; i <= steps; i++) {
+      if (token !== this.fadeToken || !this.online) return;
+      const t = i / steps;
+      const frame: Record<string, unknown> = {};
+      for (const f of fades) frame[f.code] = Math.round(f.from + (f.to - f.from) * t);
+      for (const c of colourFades) frame[c.code] = encodeColour(c.code.endsWith('_v2') ? 'v2' : 'v1', lerpHsv(c.from!, c.to!, t));
+      await this.send(frame);
+      if (i < steps) await sleep(stepMs);
+    }
   }
 }
 

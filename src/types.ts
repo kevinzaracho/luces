@@ -20,6 +20,10 @@ export type Found = { id: string; ip: string; version: string; productKey?: stri
 export type Status = {
   configured: boolean;
   session: boolean;
+  hostIps: string[];
+  port: number;
   discovered: Found[];
   devices: LightSnapshot[];
 };
+
+export type SetupDevice = { id: string; name: string; hasKey: boolean };
