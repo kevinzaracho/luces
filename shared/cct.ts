@@ -58,14 +58,11 @@ export function xyzToSrgb([X, Y, Z]: [number, number, number]): [number, number,
   let r = 3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z;
   let g = -0.969266 * X + 1.8760108 * Y + 0.041556 * Z;
   let b = 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z;
-  // Fuera del gamut sRGB (pasa con CCT muy bajas o muy altas): se desatura hacia el blanco
-  // en vez de recortar a cero, que viraría el tono.
-  const min = Math.min(r, g, b);
-  if (min < 0) {
-    r -= min;
-    g -= min;
-    b -= min;
-  }
+  // Orden obligatorio: recortar negativos (fuera del gamut sRGB), normalizar en luz LINEAL
+  // y recién después aplicar gamma. Normalizar después de la gamma es el error clásico.
+  r = Math.max(0, r);
+  g = Math.max(0, g);
+  b = Math.max(0, b);
   const max = Math.max(r, g, b, 1e-9);
   return [gamma(r / max), gamma(g / max), gamma(b / max)];
 }
