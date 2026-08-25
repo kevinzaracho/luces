@@ -3,4 +3,5 @@ dist
 config/devices.json
 config/session.json
 config/party.json
+config/daylight.json
 .DS_Store

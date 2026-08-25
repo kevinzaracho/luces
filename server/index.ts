@@ -7,6 +7,9 @@ import { DIST_DIR, devicesStore, sessionStore, type DeviceConfig } from './confi
 import { CloudApi, CloudError, pollLogin, requestQrToken, sessionFromLogin } from './tuya-cloud.ts';
 import { LightManager } from './lights.ts';
 import { Party } from './party.ts';
+import { AutoModes } from './auto-mode.ts';
+import { Daylight } from './daylight-mode.ts';
+import { WEATHER_ATTRIBUTION, searchPlaces } from './weather.ts';
 
 const PORT = Number(process.env.PORT ?? 3080);
 
@@ -31,9 +34,15 @@ manager.on('ip-change', (id: string, ip: string) => {
   }
 });
 manager.start();
-const party = new Party(manager);
+const autoModes = new AutoModes();
+const party = autoModes.register(new Party(manager));
 party.on('log', (m: string) => console.log(`[luces] ${m}`));
 party.on('change', () => broadcast('party', party.status()));
+
+const daylight = autoModes.register(new Daylight(manager));
+daylight.on('log', (m: string) => console.log(`[luces] ${m}`));
+daylight.on('change', () => broadcast('daylight', daylight.status()));
+void daylight.refreshWeather();
 
 // ---- SSE ----
 const clients = new Set<Response>();
@@ -49,6 +58,7 @@ app.get('/api/events', (req: Request, res: Response) => {
   res.flushHeaders();
   res.write(`event: snapshot\ndata: ${JSON.stringify(manager.snapshots())}\n\n`);
   res.write(`event: party\ndata: ${JSON.stringify(party.status())}\n\n`);
+  res.write(`event: daylight\ndata: ${JSON.stringify(daylight.status())}\n\n`);
   clients.add(res);
   const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
   req.on('close', () => {
@@ -65,6 +75,8 @@ app.get('/api/status', (_req, res) => {
     hostIps: lanIps(),
     port: PORT,
     party: party.status(),
+    daylight: daylight.status(),
+    weatherAttribution: WEATHER_ATTRIBUTION,
     discovered: [...manager.discovery.found.values()],
     devices: manager.snapshots(),
   });
@@ -76,7 +88,7 @@ app.post('/api/devices/:id/set', async (req, res) => {
   const light = manager.lights.get(req.params.id);
   if (!light) return res.status(404).json({ error: 'no existe' });
   try {
-    if (party.running) await party.stop(false);
+    await autoModes.stopOthers(undefined, false);
     await light.set(req.body?.values ?? {}, Number(req.body?.transitionMs ?? 0));
     res.json(light.snapshot());
   } catch (e) {
@@ -98,14 +110,15 @@ app.post('/api/devices/:id/refresh', async (req, res) => {
 app.post('/api/all/set', async (req, res) => {
   const values = req.body?.values ?? {};
   const transitionMs = Number(req.body?.transitionMs ?? 0);
-  if (party.running) await party.stop(false);
+  await autoModes.stopOthers(undefined, false);
   const results = await Promise.allSettled([...manager.lights.values()].map((l) => l.set(values, transitionMs)));
   res.json({ ok: results.filter((r) => r.status === 'fulfilled').length, total: results.length });
 });
 
 // ---- modo fiesta ----
 app.get('/api/party', (_req, res) => res.json(party.status()));
-app.post('/api/party/start', (req, res) => {
+app.post('/api/party/start', async (req, res) => {
+  await autoModes.stopOthers(party, false);
   party.start(req.body?.config);
   res.json(party.status());
 });
@@ -116,6 +129,37 @@ app.post('/api/party/stop', async (req, res) => {
 app.patch('/api/party', (req, res) => {
   party.update(req.body ?? {});
   res.json(party.status());
+});
+
+// ---- luz natural ----
+app.get('/api/daylight', (_req, res) => res.json(daylight.status()));
+app.get('/api/daylight/preview', (req, res) => {
+  const step = Math.min(60, Math.max(5, Number(req.query.step ?? 15)));
+  res.json({ points: daylight.preview(step), attribution: WEATHER_ATTRIBUTION });
+});
+app.post('/api/daylight/start', async (req, res) => {
+  await autoModes.stopOthers(daylight, false);
+  daylight.start(req.body?.config);
+  res.json(daylight.status());
+});
+app.post('/api/daylight/stop', (_req, res) => {
+  daylight.stop();
+  res.json(daylight.status());
+});
+app.patch('/api/daylight', (req, res) => {
+  daylight.update(req.body ?? {});
+  res.json(daylight.status());
+});
+app.post('/api/daylight/weather/refresh', async (_req, res) => {
+  await daylight.refreshWeather(true);
+  res.json(daylight.status());
+});
+app.get('/api/places', async (req, res) => {
+  try {
+    res.json({ results: await searchPlaces(String(req.query.q ?? '')) });
+  } catch (e) {
+    res.status(502).json({ error: (e as Error).message });
+  }
 });
 
 // ---- setup por QR (Smart Life) ----

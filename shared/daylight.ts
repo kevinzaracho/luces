@@ -303,8 +303,8 @@ export const DEFAULT_DAYLIGHT: DaylightConfig = {
   nightCct: 2000,
   nightBrightness: 4,
   nightLux: 3,
-  intervalSec: 90,
-  transitionMs: 4000,
+  intervalSec: 45,
+  transitionMs: 20_000,
 };
 
 export type LightTarget = {
@@ -329,8 +329,10 @@ export type LightTarget = {
 export function lightTarget(sky: SkyLight, cfg: DaylightConfig): LightTarget {
   const { nightLux } = cfg;
   const lux = Math.max(STARLIGHT_LUX, sky.illuminance);
-  const hi = Math.log10(nightLux * 10);
-  const lo = Math.log10(nightLux);
+  // Rampa ancha (de ~20x a ~1/2x el umbral) para que el paso a la luz nocturna dure
+  // varios minutos y no un instante.
+  const hi = Math.log10(nightLux * 20);
+  const lo = Math.log10(nightLux / 2);
   const nightBlend = Math.min(1, Math.max(0, (hi - Math.log10(lux)) / (hi - lo)));
 
   const dayBrightness = brightnessFromIlluminance(lux, {
@@ -370,12 +372,21 @@ export function lightTarget(sky: SkyLight, cfg: DaylightConfig): LightTarget {
  * para obtener la fracción de nubes equivalente y que color y brillo usen la misma variable.
  */
 export function cloudFromRadiation(shortwave: number, elevationDeg: number): number | null {
-  if (!(shortwave >= 0) || elevationDeg < 5) return null;
+  if (!(shortwave >= 0) || elevationDeg < 1) return null;
   const clearGhi = clearSkyIlluminance(elevationDeg).total / 110; // lux → W/m² con eficacia ~110 lm/W
-  if (clearGhi < 20) return null;
+  if (clearGhi < 5) return null;
   return cloudFromAttenuation(shortwave / clearGhi);
 }
 
+
+/**
+ * Cuánto confiar en la nubosidad deducida de la radiación. Con el sol bajo la señal se
+ * vuelve ruidosa, así que se desvanece hacia el pronóstico en vez de cambiar de golpe:
+ * saltar de una fuente a la otra produce un escalón de luz bien visible al anochecer.
+ */
+export function radiationConfidence(elevationDeg: number): number {
+  return Math.min(1, Math.max(0, (elevationDeg - 1) / 4));
+}
 
 /** Evalúa cielo y objetivo de la lámpara en un solo paso, con la misma configuración. */
 export function evaluate(elevationDeg: number, cloudCover: number, cfg: DaylightConfig): { sky: SkyLight; target: LightTarget } {

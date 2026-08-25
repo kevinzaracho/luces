@@ -19,14 +19,24 @@ export type Place = {
   admin1?: string;
 };
 
-export type HourlyPoint = { time: string; temperature: number; cloudCover: number; weatherCode: number; precipitationProbability: number | null };
+export type HourlyPoint = {
+  /** Epoch en milisegundos (se pide unixtime: el ISO "local ingenuo" de Open-Meteo se parsea mal). */
+  time: number;
+  temperature: number;
+  cloudCover: number;
+  weatherCode: number;
+  precipitationProbability: number | null;
+  /** Irradiancia global horizontal (W/m²) y la que habría sin atmósfera: su cociente delata las nubes. */
+  shortwave: number | null;
+  terrestrial: number | null;
+};
 export type DailyPoint = {
-  date: string;
+  date: number;
   weatherCode: number;
   tempMax: number;
   tempMin: number;
-  sunrise: string;
-  sunset: string;
+  sunrise: number;
+  sunset: number;
   uvIndexMax: number | null;
   precipitationProbabilityMax: number | null;
 };
@@ -35,7 +45,7 @@ export type WeatherSnapshot = {
   fetchedAt: number;
   place: Place & { elevation: number; utcOffsetSeconds: number; timezoneAbbreviation: string };
   current: {
-    time: string;
+    time: number;
     temperature: number;
     apparentTemperature: number;
     cloudCover: number;
@@ -82,14 +92,22 @@ type ForecastResponse = {
   utc_offset_seconds: number;
   elevation: number;
   current: Record<string, number | string>;
-  hourly: { time: string[]; temperature_2m: number[]; cloud_cover: number[]; weather_code: number[]; precipitation_probability: (number | null)[] };
+  hourly: {
+    time: number[];
+    temperature_2m: number[];
+    cloud_cover: number[];
+    weather_code: number[];
+    precipitation_probability: (number | null)[];
+    shortwave_radiation: (number | null)[];
+    terrestrial_radiation: (number | null)[];
+  };
   daily: {
-    time: string[];
+    time: number[];
     weather_code: number[];
     temperature_2m_max: number[];
     temperature_2m_min: number[];
-    sunrise: string[];
-    sunset: string[];
+    sunrise: number[];
+    sunset: number[];
     uv_index_max: (number | null)[];
     precipitation_probability_max: (number | null)[];
   };
@@ -100,11 +118,11 @@ export async function fetchWeather(place: Place): Promise<WeatherSnapshot> {
     latitude: String(round2(place.latitude)),
     longitude: String(round2(place.longitude)),
     current: 'temperature_2m,apparent_temperature,cloud_cover,weather_code,is_day,precipitation,relative_humidity_2m,wind_speed_10m',
-    hourly: 'temperature_2m,cloud_cover,weather_code,precipitation_probability',
+    hourly: 'temperature_2m,cloud_cover,weather_code,precipitation_probability,shortwave_radiation,terrestrial_radiation',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max',
     timezone: 'auto',
-    forecast_days: '4',
-    forecast_hours: '24',
+    forecast_days: '3',
+    timeformat: 'unixtime',
   });
   const r = (await getJson(`${FORECAST_URL}?${params}`)) as ForecastResponse;
   const c = r.current;
@@ -120,7 +138,7 @@ export async function fetchWeather(place: Place): Promise<WeatherSnapshot> {
       timezoneAbbreviation: r.timezone_abbreviation,
     },
     current: {
-      time: String(c.time),
+      time: Number(c.time) * 1000,
       temperature: Number(c.temperature_2m),
       apparentTemperature: Number(c.apparent_temperature),
       cloudCover: Number(c.cloud_cover),
@@ -131,19 +149,21 @@ export async function fetchWeather(place: Place): Promise<WeatherSnapshot> {
       windSpeed: Number(c.wind_speed_10m),
     },
     hourly: r.hourly.time.map((time, i) => ({
-      time,
+      time: time * 1000,
       temperature: r.hourly.temperature_2m[i],
       cloudCover: r.hourly.cloud_cover[i],
       weatherCode: r.hourly.weather_code[i],
       precipitationProbability: r.hourly.precipitation_probability?.[i] ?? null,
+      shortwave: r.hourly.shortwave_radiation?.[i] ?? null,
+      terrestrial: r.hourly.terrestrial_radiation?.[i] ?? null,
     })),
     daily: r.daily.time.map((date, i) => ({
-      date,
+      date: date * 1000,
       weatherCode: r.daily.weather_code[i],
       tempMax: r.daily.temperature_2m_max[i],
       tempMin: r.daily.temperature_2m_min[i],
-      sunrise: r.daily.sunrise[i],
-      sunset: r.daily.sunset[i],
+      sunrise: r.daily.sunrise[i] * 1000,
+      sunset: r.daily.sunset[i] * 1000,
       uvIndexMax: r.daily.uv_index_max?.[i] ?? null,
       precipitationProbabilityMax: r.daily.precipitation_probability_max?.[i] ?? null,
     })),
@@ -229,6 +249,48 @@ export const WMO: Record<number, { es: string; icon: string }> = {
   96: { es: 'Tormenta con granizo', icon: 'storm' },
   99: { es: 'Tormenta con granizo fuerte', icon: 'storm' },
 };
+
+/** Los datos son CC-BY 4.0: hay que atribuirlos. */
+export const WEATHER_ATTRIBUTION = { text: 'Datos del clima por Open-Meteo.com', url: 'https://open-meteo.com/' };
+
+/**
+ * Nubosidad interpolada entre las horas del pronóstico. El porcentaje crudo salta de golpe
+ * (25 → 75 en un paso) y eso se ve como un tirón en las luces.
+ */
+export function cloudAt(snapshot: WeatherSnapshot, atMs: number): number | null {
+  const h = snapshot.hourly;
+  if (!h.length) return null;
+  if (atMs <= h[0].time) return h[0].cloudCover / 100;
+  const last = h[h.length - 1];
+  if (atMs >= last.time) return last.cloudCover / 100;
+  for (let i = 1; i < h.length; i++) {
+    if (atMs <= h[i].time) {
+      const a = h[i - 1];
+      const b = h[i];
+      const t = (atMs - a.time) / (b.time - a.time);
+      return (a.cloudCover + (b.cloudCover - a.cloudCover) * t) / 100 || 0;
+    }
+  }
+  return last.cloudCover / 100;
+}
+
+/** Irradiancia global horizontal interpolada (W/m²), o null si no vino. */
+export function shortwaveAt(snapshot: WeatherSnapshot, atMs: number): number | null {
+  const h = snapshot.hourly.filter((p) => p.shortwave !== null);
+  if (h.length < 2) return null;
+  if (atMs <= h[0].time) return h[0].shortwave;
+  const last = h[h.length - 1];
+  if (atMs >= last.time) return last.shortwave;
+  for (let i = 1; i < h.length; i++) {
+    if (atMs <= h[i].time) {
+      const a = h[i - 1];
+      const b = h[i];
+      const t = (atMs - a.time) / (b.time - a.time);
+      return a.shortwave! + (b.shortwave! - a.shortwave!) * t;
+    }
+  }
+  return last.shortwave;
+}
 
 export function describeWeather(code: number): { es: string; icon: string } {
   return WMO[code] ?? { es: 'Sin datos', icon: 'cloud' };

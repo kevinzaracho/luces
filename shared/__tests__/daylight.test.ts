@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_DAYLIGHT, brightnessFromIlluminance, clearSkyCct, clearSkyIlluminance, cloudAttenuation,
-  cloudFromRadiation, directBeamCct, evaluate, globalCct, lightTarget, overcastCct, skyLight, skyPhase,
-  sunDiscFraction, type SkyLight,
+  cloudFromRadiation, directBeamCct, evaluate, globalCct, lightTarget, overcastCct, radiationConfidence,
+  skyLight, skyPhase, sunDiscFraction, type SkyLight,
 } from '../daylight.ts';
 
 /** Referencia: modelo ATMOS (USNO Circular 171) y CCT de Peyvandi et al. 2016. */
@@ -116,7 +116,7 @@ describe('nubes', () => {
       const ghi = (clearSkyIlluminance(h).total / 110) * cloudAttenuation(c);
       expect(cloudFromRadiation(ghi, h)!).toBeCloseTo(c, 1);
     }
-    expect(cloudFromRadiation(100, 2)).toBeNull(); // sol muy bajo: no es fiable
+    expect(cloudFromRadiation(100, 0.5)).toBeNull(); // sol bajo el horizonte: no hay señal
   });
 });
 
@@ -241,6 +241,14 @@ describe('fases del cielo', () => {
 });
 
 describe('continuidad del modelo', () => {
+  it('la confianza en la radiación se desvanece con el sol bajo, en vez de cortarse', () => {
+    expect(radiationConfidence(0)).toBe(0);
+    expect(radiationConfidence(1)).toBe(0);
+    expect(radiationConfidence(3)).toBeCloseTo(0.5, 5);
+    expect(radiationConfidence(5)).toBe(1);
+    expect(radiationConfidence(40)).toBe(1);
+  });
+
   it('el disco solar hace que el haz aparezca de a poco', () => {
     expect(sunDiscFraction(-1)).toBe(0);
     expect(sunDiscFraction(0)).toBeCloseTo(0.5, 5);

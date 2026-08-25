@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { DEFAULT_DAYLIGHT, type DaylightConfig } from '../shared/daylight.ts';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -108,5 +109,16 @@ export const partyStore = {
   },
   save(cfg: PartyConfig) {
     writeJson(PARTY_FILE, cfg);
+  },
+};
+
+const DAYLIGHT_FILE = join(CONFIG_DIR, 'daylight.json');
+
+export const daylightStore = {
+  load(): DaylightConfig {
+    return { ...DEFAULT_DAYLIGHT, ...readJson<Partial<DaylightConfig>>(DAYLIGHT_FILE, {}) };
+  },
+  save(cfg: DaylightConfig) {
+    writeJson(DAYLIGHT_FILE, cfg);
   },
 };
