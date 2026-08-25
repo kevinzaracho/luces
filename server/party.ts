@@ -30,6 +30,7 @@ function hueDistance(a: number, b: number): number {
 }
 
 export class Party extends EventEmitter {
+  readonly name = 'fiesta';
   config: PartyConfig;
   running = false;
   private manager: LightManager;
