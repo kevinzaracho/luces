@@ -104,23 +104,26 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   // Portal: un fixed dentro de un ancestro con transform (motion) queda contenido y recortado.
+  // El blur/oscurecido y la opacidad del panel son ESTÁTICOS (CSS), no animados: si el
+  // navegador congela el rAF (pestaña sin foco) igual se ven a full en vez de translúcidos.
   return createPortal(
     <AnimatePresence>
       {open && (
-        <motion.div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-        >
-          <button aria-label="cerrar" className="absolute inset-0 bg-black/55" onClick={onClose} />
+        <motion.div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+          {/* backdrop estático (blur + oscuro siempre a full): nada de animar opacidad,
+              así ni un frame con el rAF congelado se ve transparente. */}
+          <button
+            aria-label="cerrar"
+            className="absolute inset-0 bg-black/55 backdrop-blur-xl [backdrop-filter:blur(20px)] [-webkit-backdrop-filter:blur(20px)]"
+            onClick={onClose}
+          />
           <motion.div
             role="dialog"
             aria-modal="true"
-            className="glass relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[32px] border border-line p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85dvh] sm:rounded-[32px]"
-            initial={{ y: 60, opacity: 0.6 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 60, opacity: 0 }}
+            className="glass-solid relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[32px] border border-line p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85dvh] sm:rounded-[32px]"
+            initial={{ y: 40 }}
+            animate={{ y: 0 }}
+            exit={{ y: 40 }}
             transition={{ type: 'spring', stiffness: 380, damping: 34 }}
           >
             <div className="mb-5 flex items-center justify-between">
