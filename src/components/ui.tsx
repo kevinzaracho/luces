@@ -115,7 +115,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
           <motion.div
             role="dialog"
             aria-modal="true"
-            className="glass relative w-full max-w-lg rounded-t-[32px] border border-line p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[32px]"
+            className="glass relative max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[32px] border border-line p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[85dvh] sm:rounded-[32px]"
             initial={{ y: 60, opacity: 0.6 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 60, opacity: 0 }}
