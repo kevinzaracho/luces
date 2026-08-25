@@ -7,6 +7,7 @@ type Dps = Record<string, unknown>;
 
 const CONNECT_TIMEOUT_MS = 8000;
 const RECONNECT_MS = 10_000;
+const REFRESH_TIMEOUT_MS = 6000;
 
 // Mapeos por defecto para lámparas Tuya cuando no hay config de la nube.
 const DEFAULT_DPS_V2: Record<string, string> = {
@@ -163,8 +164,10 @@ export class Light extends EventEmitter {
 
   async refresh() {
     if (!this.dev || !this.online) throw new Error('offline');
-    const r = (await this.dev.get({ schema: true })) as { dps?: Dps } | Dps;
-    const dps = (r as { dps?: Dps }).dps ?? (r as Dps);
+    // El estado llega igual por el evento 'data'; el timeout evita que get() quede colgado.
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), REFRESH_TIMEOUT_MS));
+    const r = (await Promise.race([this.dev.get({ schema: true }), timeout])) as { dps?: Dps } | Dps | null;
+    const dps = r && ((r as { dps?: Dps }).dps ?? (r as Dps));
     if (dps && typeof dps === 'object') Object.assign(this.rawDps, dps);
     this.emit('change');
   }
