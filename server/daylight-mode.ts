@@ -36,6 +36,7 @@ export function sanitizeDaylight(input: Partial<DaylightConfig>, base: DaylightC
     typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fb;
   const minBrightness = num(c.minBrightness, 1, 100, DEFAULT_DAYLIGHT.minBrightness);
   return {
+    version: DEFAULT_DAYLIGHT.version,
     latitude: num(c.latitude, -90, 90, DEFAULT_DAYLIGHT.latitude),
     longitude: num(c.longitude, -180, 180, DEFAULT_DAYLIGHT.longitude),
     placeName: String(c.placeName ?? DEFAULT_DAYLIGHT.placeName).slice(0, 120),
@@ -78,6 +79,8 @@ export class Daylight extends EventEmitter {
   private weather = new WeatherCache();
   private timer?: NodeJS.Timeout;
   private sent = new Map<string, Sent>();
+  /** Luces que apagó alguien más (Google Home, la app, la tecla): no se vuelven a prender solas. */
+  private externallyOff = new Set<string>();
   private lastSky: (SkyLight & { azimuth: number; at: number }) | null = null;
   private lastTarget: LightTarget | null = null;
   private lastCloud: DaylightStatus['cloud'] = null;
@@ -137,6 +140,13 @@ export class Daylight extends EventEmitter {
     if (this.running) return;
     this.running = true;
     this.sent.clear();
+    this.externallyOff.clear();
+    // El modo ajusta las luces que están prendidas; no prende la casa entera. Una luz
+    // apagada se suma sola en cuanto alguien la prende (y toma el color al instante).
+    for (const l of this.manager.lights.values()) {
+      const isOn = Boolean(l.state.switch_led ?? l.state.switch ?? false);
+      if (l.online && !isOn) this.externallyOff.add(l.cfg.id);
+    }
     this.emit('change');
     this.emit('log', `luz natural: sigue el sol en ${this.config.placeName}`);
     void this.tick();
@@ -148,6 +158,7 @@ export class Daylight extends EventEmitter {
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
     this.sent.clear();
+    this.externallyOff.clear();
     this.emit('change');
     this.emit('log', 'luz natural: apagada');
   }
@@ -199,7 +210,24 @@ export class Daylight extends EventEmitter {
     const jobs = [...this.manager.lights.values()]
       .filter((l) => l.online)
       .map((light) => {
-        const prev = this.sent.get(light.cfg.id);
+        const id = light.cfg.id;
+        const isOn = Boolean(light.state.switch_led ?? light.state.switch ?? false);
+        const prev = this.sent.get(id);
+
+        // Si la luz está apagada y no fui yo quien la apagó, la apagó alguien más: una
+        // automatización de Google Home, la app o la tecla de la pared. No se vuelve a
+        // prender sola; se retoma recién cuando alguien la prenda.
+        if (!isOn && prev?.on) {
+          this.externallyOff.add(id);
+          this.sent.delete(id);
+          this.emit('log', `luz natural: ${light.cfg.name} la apagaron por fuera, la dejo tranquila`);
+          return Promise.resolve();
+        }
+        if (this.externallyOff.has(id)) {
+          if (!isOn) return Promise.resolve();
+          this.externallyOff.delete(id);
+          this.emit('log', `luz natural: ${light.cfg.name} volvió a prenderse, retomo`);
+        }
         const changed =
           !prev ||
           prev.on !== target.on ||
@@ -209,7 +237,7 @@ export class Daylight extends EventEmitter {
         if (!changed) return Promise.resolve();
 
         const values = this.valuesFor(light, target);
-        this.sent.set(light.cfg.id, {
+        this.sent.set(id, {
           on: target.on,
           mode: target.mode,
           cct: target.renderedCct,

@@ -111,3 +111,41 @@ implementaciones existentes de este tipo de modo.
 - El modelo no considera la altura del observador, montañas que tapen el horizonte, ni la luna
   (que abajo de −9° de sol puede aportar más que el sol).
 - El pronóstico de nubes es eso, un pronóstico. Un sensor de luz real sería mejor.
+
+## Medido en los focos reales (2026-08-25)
+
+Los focos son **Gadnic RGB9 / LAMPRGB1** (9 W, E27, Tuya `wvpy9j8l5tl6wori`), o sea un
+genérico chino re-marcado. Se midió con la webcam de la MacBook, con el cuarto a oscuras
+(la cámara veía negro puro con las luces apagadas, así que sólo medía la luz de los focos).
+
+La cámara corrige sola el eje cálido↔frío, así que **no sirve para medir kelvin absolutos**;
+pero no corrige el eje verde↔magenta, que es justo donde estaba el problema. Índice usado:
+`G / ((R+B)/2)` — 1.0 es neutro, por debajo de 0.93 es violeta/magenta.
+
+| Lo que se le pidió | Luma | G/((R+B)/2) | |
+|---|---|---|---|
+| Blanco 6500 K al 100 % | 124.8 | 1.021 | neutro |
+| Blanco 2700 K al 100 % | 113.4 | 1.000 | neutro |
+| Blanco 6500 K al 21 % | 87.4 | 1.018 | neutro |
+| **Color, celeste pálido (h217 s3.7 % v21 %)** | **6.6** | **0.711** | **violeta** |
+| Color, azul (h217 s37 % v21 %) | 5.0 | 0.454 | violeta |
+| Color, naranja (h30 s86 % v21 %) | 2.2 | 0.998 | neutro pero muy oscuro |
+| Color, saturación 0 % al 100 % | 92.4 | 0.865 | tira a magenta igual |
+
+Dos conclusiones, las dos con consecuencias en el código:
+
+1. **El modo color de estos focos tiene déficit de verde.** Incluso pidiéndole saturación 0
+   (o sea blanco) el índice da 0.865. Cuanto más tenue y menos saturado el pedido, peor:
+   el PWM de los canales rojo y verde se corta antes que el del azul y el resultado vira a
+   violeta. Ese fue exactamente el bug que se vio en la hora azul.
+2. **El modo color ilumina muchísimo menos.** Al mismo nivel nominal del 21 %, el canal
+   blanco dio luma 87 y el modo color 6,6: **13 veces menos luz**. A fondo, un naranja puro
+   dio 23,7 contra 124,8 del blanco. Y la cámara ajusta la exposición sola, así que la
+   diferencia real es todavía mayor.
+
+Por eso el modo color quedó **desactivado por defecto** y, aun activándolo, sólo se usa si el
+color tiene saturación ≥ 0.35 y hay ≥ 20 % de brillo. Todo lo demás se resuelve en el canal
+blanco, que es donde estos focos son luminosos y neutros.
+
+*(La curva de atenuación del canal blanco no se pudo medir: la exposición automática de la
+cámara la aplana. Haría falta un luxómetro.)*

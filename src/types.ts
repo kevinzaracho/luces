@@ -47,6 +47,7 @@ export type PartyStatus = { running: boolean; config: PartyConfig };
 export type SkyPhase = 'noche' | 'astronomico' | 'nautico' | 'civil' | 'dorada' | 'dia';
 
 export type DaylightConfig = {
+  version: number;
   latitude: number;
   longitude: number;
   placeName: string;

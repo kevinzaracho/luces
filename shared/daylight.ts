@@ -256,13 +256,38 @@ export function brightnessFromIlluminance(lux: number, map: BrightnessMapping = 
 // De la luz de afuera a lo que tiene que hacer la lámpara
 // ---------------------------------------------------------------------------
 
-/** Rango del canal blanco de estas lámparas; fuera de ahí hay que usar modo color. */
+/** Rango del canal blanco de estas lámparas; fuera de ahí habría que usar modo color. */
 export const WHITE_MIN_K = 2700;
 export const WHITE_MAX_K = 6500;
 
+/**
+ * El modo color de estos focos usa sólo los LEDs de color: da bastante menos luz que el
+ * canal blanco y, con saturación o brillo bajos, el PWM de los canales rojo y verde se corta
+ * antes que el del azul y el resultado vira a violeta. Sólo se usa modo color cuando el color
+ * es lo bastante saturado y hay brillo suficiente como para que valga la pena.
+ */
+export const COLOUR_MIN_SATURATION = 0.35;
+export const COLOUR_MIN_BRIGHTNESS = 20;
+
 export type NightBehaviour = 'apagar' | 'calido' | 'fiel';
 
+/**
+ * Qué significa "seguir al exterior" para el brillo:
+ *  ambiente = el color sigue al cielo, pero el brillo se queda en un rango usable
+ *  fiel     = el brillo también sigue a la luz de afuera (bonito, pero de noche casi no ilumina)
+ */
+export type BrightnessProfile = 'ambiente' | 'fiel';
+
+export const BRIGHTNESS_PROFILES: Record<BrightnessProfile, { minBrightness: number; nightBrightness: number; luxMin: number; luxMax: number; nightLux: number }> = {
+  // El nightLux más alto de "ambiente" adelanta el pase a luz cálida para que el rato de
+  // luz fría de la hora azul no caiga justo cuando uno está usando el cuarto.
+  ambiente: { minBrightness: 45, nightBrightness: 60, luxMin: 30, luxMax: 8000, nightLux: 15 },
+  fiel: { minBrightness: 2, nightBrightness: 4, luxMin: 10, luxMax: 10_000, nightLux: 3 },
+};
+
 export type DaylightConfig = {
+  /** Sube cuando cambian los valores por defecto de forma que conviene re-aplicar. */
+  version: number;
   latitude: number;
   longitude: number;
   placeName: string;
@@ -286,7 +311,10 @@ export type DaylightConfig = {
   transitionMs: number;
 };
 
+export const DAYLIGHT_CONFIG_VERSION = 2;
+
 export const DEFAULT_DAYLIGHT: DaylightConfig = {
+  version: DAYLIGHT_CONFIG_VERSION,
   latitude: -34.65,
   longitude: -59.43,
   placeName: 'Mercedes, Buenos Aires',
@@ -294,15 +322,15 @@ export const DEFAULT_DAYLIGHT: DaylightConfig = {
   directWeight: 0.5,
   useClouds: true,
   heavyClouds: false,
-  extendedColour: true,
-  minBrightness: 3,
+  extendedColour: false,
+  minBrightness: BRIGHTNESS_PROFILES.ambiente.minBrightness,
   maxBrightness: 100,
-  luxMin: 10,
-  luxMax: 10_000,
+  luxMin: BRIGHTNESS_PROFILES.ambiente.luxMin,
+  luxMax: BRIGHTNESS_PROFILES.ambiente.luxMax,
   nightBehaviour: 'calido',
-  nightCct: 2000,
-  nightBrightness: 4,
-  nightLux: 3,
+  nightCct: 2700,
+  nightBrightness: BRIGHTNESS_PROFILES.ambiente.nightBrightness,
+  nightLux: BRIGHTNESS_PROFILES.ambiente.nightLux,
   intervalSec: 45,
   transitionMs: 20_000,
 };
@@ -358,9 +386,12 @@ export function lightTarget(sky: SkyLight, cfg: DaylightConfig): LightTarget {
   let hsv: Hsv | null = null;
   let renderedCct = Math.min(WHITE_MAX_K, Math.max(WHITE_MIN_K, cct));
   if (cfg.extendedColour && (cct < WHITE_MIN_K || cct > WHITE_MAX_K)) {
-    mode = 'colour';
-    renderedCct = cct;
-    hsv = { ...cctToHsv(cct, cct >= 4000), v: Math.max(0.01, brightness / 100) };
+    const candidate = cctToHsv(cct, cct >= 4000);
+    if (candidate.s >= COLOUR_MIN_SATURATION && brightness >= COLOUR_MIN_BRIGHTNESS) {
+      mode = 'colour';
+      renderedCct = cct;
+      hsv = { ...candidate, v: Math.max(0.01, brightness / 100) };
+    }
   }
 
   return { on, mode, cct, renderedCct, brightness: Math.round(brightness * 10) / 10, hsv, nightBlend };

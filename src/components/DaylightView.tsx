@@ -9,6 +9,11 @@ import { DayCurve, formatLux } from './DayCurve.tsx';
 import { Field, Segmented, Sheet, Slider, Toggle } from './ui.tsx';
 import { WeatherIcon, describeWeather } from './WeatherIcon.tsx';
 
+const AMBIENTE = { minBrightness: 45, nightBrightness: 60, luxMin: 30, luxMax: 8000, nightLux: 15 };
+const FIEL = { minBrightness: 2, nightBrightness: 4, luxMin: 10, luxMax: 10_000, nightLux: 3 };
+const matches = (cfg: DaylightConfig, p: typeof AMBIENTE) =>
+  cfg.minBrightness === p.minBrightness && cfg.nightBrightness === p.nightBrightness && cfg.luxMin === p.luxMin;
+
 const DIRECT_OPTIONS = [
   { value: 0, label: 'Nada', hint: 'ventana sin sol directo' },
   { value: 0.5, label: 'Algo', hint: 'lo habitual' },
@@ -88,6 +93,7 @@ export function DaylightView({ status, onClose, attribution }: { status: Dayligh
           <h1 className="text-[34px] font-extrabold leading-none tracking-tight">Luz natural</h1>
           <p className="mt-2 max-w-[52ch] text-[15px] leading-relaxed text-ink-2">
             Las lámparas siguen al sol y al clima de afuera: calculan dónde está el sol, cuánta luz deja pasar el cielo y de qué color es.
+            Ajusta las que estén prendidas; si prendés una, toma el color al toque.
           </p>
 
           <div className="mt-5 flex flex-wrap items-center gap-4">
@@ -264,6 +270,9 @@ function DaylightSettings({ open, onClose, cfg }: { open: boolean; onClose: () =
   const [searching, setSearching] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
+  const esAmbiente = matches(cfg, AMBIENTE);
+  const esFiel = matches(cfg, FIEL);
+
   const patch = async (p: Partial<DaylightConfig>) => {
     try {
       await api.daylightUpdate(p);
@@ -370,15 +379,38 @@ function DaylightSettings({ open, onClose, cfg }: { open: boolean; onClose: () =
           <Row label="Nubes espesas" hint="Para cielos de tormenta bien oscuros.">
             <Toggle checked={cfg.heavyClouds} onChange={(heavyClouds) => void patch({ heavyClouds })} />
           </Row>
-          <Row label="Usar color fuera del blanco" hint="Amaneceres por debajo de 2700 K y horas azules por encima de 6500 K.">
+          <Row label="Usar color fuera del blanco" hint="Sólo para naranjas bien saturados del amanecer. Los celestes pálidos siguen yendo por el canal blanco: en estos focos el modo color da menos luz y vira a violeta.">
             <Toggle checked={cfg.extendedColour} onChange={(extendedColour) => void patch({ extendedColour })} />
           </Row>
         </div>
       </Field>
 
-      <Field label="Límites de brillo" hint="Por si no querés que llegue al 100% o que baje demasiado.">
+      <Field
+        label="Qué hace el brillo"
+        hint="El color sigue al cielo siempre. Esto decide si el brillo también, o si se queda en un rango con el que se puede ver adentro."
+      >
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={() => void patch(AMBIENTE)}
+            className={`rounded-2xl px-4 py-3 text-left ${esAmbiente ? 'bg-amber text-amber-ink' : 'bg-surface-2 text-ink-2 hover:bg-surface-3'}`}
+          >
+            <div className="text-[15px] font-semibold">Ambiente</div>
+            <div className={`text-[11px] leading-snug ${esAmbiente ? 'text-amber-ink/75' : 'text-muted'}`}>para usar el cuarto</div>
+          </button>
+          <button
+            onClick={() => void patch(FIEL)}
+            className={`rounded-2xl px-4 py-3 text-left ${esFiel ? 'bg-amber text-amber-ink' : 'bg-surface-2 text-ink-2 hover:bg-surface-3'}`}
+          >
+            <div className="text-[15px] font-semibold">Fiel</div>
+            <div className={`text-[11px] leading-snug ${esFiel ? 'text-amber-ink/75' : 'text-muted'}`}>de noche casi no ilumina</div>
+          </button>
+        </div>
+      </Field>
+
+      <Field label="Límites de brillo" hint="El mínimo manda cuando afuera está oscuro; el de la noche, cuando ya no queda nada de luz.">
         <div className="flex flex-col gap-4">
           <Slider label="Mínimo" value={cfg.minBrightness} gradient="linear-gradient(90deg, var(--surface-3), #fff)" onChange={(v) => void patch({ minBrightness: Math.max(1, v) })} />
+          <Slider label="De noche" value={cfg.nightBrightness} gradient="linear-gradient(90deg, var(--surface-3), #ffd79a)" onChange={(v) => void patch({ nightBrightness: Math.max(1, v) })} />
           <Slider label="Máximo" value={cfg.maxBrightness} gradient="linear-gradient(90deg, var(--surface-3), #fff)" onChange={(v) => void patch({ maxBrightness: Math.max(cfg.minBrightness, v) })} />
         </div>
       </Field>

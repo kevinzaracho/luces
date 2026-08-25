@@ -13,6 +13,14 @@ import { WEATHER_ATTRIBUTION, searchPlaces } from './weather.ts';
 
 const PORT = Number(process.env.PORT ?? 3080);
 
+const POWER_CODES = new Set(['switch_led', 'switch', 'led_switch', 'switch_1']);
+
+/** ¿El comando es sólo prender/apagar? */
+function onlyPower(values: Record<string, unknown>): boolean {
+  const keys = Object.keys(values);
+  return keys.length > 0 && keys.every((k) => POWER_CODES.has(k));
+}
+
 function lanIps(): string[] {
   return Object.values(networkInterfaces())
     .flatMap((l) => l ?? [])
@@ -88,8 +96,11 @@ app.post('/api/devices/:id/set', async (req, res) => {
   const light = manager.lights.get(req.params.id);
   if (!light) return res.status(404).json({ error: 'no existe' });
   try {
-    await autoModes.stopOthers(undefined, false);
-    await light.set(req.body?.values ?? {}, Number(req.body?.transitionMs ?? 0));
+    const values = (req.body?.values ?? {}) as Record<string, unknown>;
+    // Prender o apagar no cancela un modo automático: seguís queriendo que se ajuste sola.
+    // Tocar color, brillo o temperatura sí es tomar el control.
+    if (!onlyPower(values)) await autoModes.stopOthers(undefined, false);
+    await light.set(values, Number(req.body?.transitionMs ?? 0));
     res.json(light.snapshot());
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
@@ -110,7 +121,7 @@ app.post('/api/devices/:id/refresh', async (req, res) => {
 app.post('/api/all/set', async (req, res) => {
   const values = req.body?.values ?? {};
   const transitionMs = Number(req.body?.transitionMs ?? 0);
-  await autoModes.stopOthers(undefined, false);
+  if (!onlyPower(values)) await autoModes.stopOthers(undefined, false);
   const results = await Promise.allSettled([...manager.lights.values()].map((l) => l.set(values, transitionMs)));
   res.json({ ok: results.filter((r) => r.status === 'fulfilled').length, total: results.length });
 });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_DAYLIGHT, brightnessFromIlluminance, clearSkyCct, clearSkyIlluminance, cloudAttenuation,
-  cloudFromRadiation, directBeamCct, evaluate, globalCct, lightTarget, overcastCct, radiationConfidence,
-  skyLight, skyPhase, sunDiscFraction, type SkyLight,
+  BRIGHTNESS_PROFILES, cloudFromRadiation, directBeamCct, evaluate, globalCct, lightTarget,
+  overcastCct, radiationConfidence, skyLight, skyPhase, sunDiscFraction, type SkyLight,
 } from '../daylight.ts';
 
 /** Referencia: modelo ATMOS (USNO Circular 171) y CCT de Peyvandi et al. 2016. */
@@ -164,20 +164,34 @@ describe('objetivo para la lámpara', () => {
     elevation: 10, cloudCover: 0, illuminance, clearIlluminance: illuminance, cct, phase: 'dia',
   });
 
-  it('usa modo color por debajo de 2700 K, con tono naranja', () => {
-    const t = lightTarget(cielo(2100), cfg);
+  const conColor = { ...cfg, extendedColour: true };
+
+  it('con modo color activado, un naranja bien saturado sí va como color', () => {
+    const t = lightTarget(cielo(2100), conColor);
     expect(t.mode).toBe('colour');
     expect(t.renderedCct).toBe(2100);
     expect(t.hsv!.h).toBeGreaterThan(20);
     expect(t.hsv!.h).toBeLessThan(40);
   });
 
-  it('usa modo color por encima de 6500 K para la hora azul', () => {
-    const t = lightTarget(cielo(9000, 1000), cfg);
-    expect(t.mode).toBe('colour');
-    expect(t.hsv!.h).toBeGreaterThan(180);
-    expect(t.hsv!.h).toBeLessThan(260);
-    expect(t.hsv!.s).toBeLessThan(0.35); // azul pálido, no azul saturado
+  // El fallo real que se vio en las lámparas: un celeste pálido en modo color queda violeta
+  // y oscuro porque los canales rojo y verde se cortan antes que el azul.
+  it('NUNCA manda un color casi blanco al modo color: la hora azul se resuelve en blanco', () => {
+    const t = lightTarget(cielo(9000, 1000), conColor);
+    expect(t.mode).toBe('white');
+    expect(t.renderedCct).toBe(6500);
+  });
+
+  it('tampoco usa modo color si el brillo es demasiado bajo', () => {
+    const brillante = lightTarget(cielo(2100, 5000), conColor);
+    expect(brillante.mode).toBe('colour');
+    const tenue = lightTarget({ ...cielo(2100), illuminance: 5000 }, { ...conColor, maxBrightness: 15, minBrightness: 10 });
+    expect(tenue.mode).toBe('white');
+  });
+
+  it('con modo color desactivado (el default) todo se resuelve en el canal blanco', () => {
+    expect(lightTarget(cielo(2100), cfg).mode).toBe('white');
+    expect(lightTarget(cielo(9000, 1000), cfg).mode).toBe('white');
   });
 
   it('cuando ya está oscuro, el modo cálido gana sobre el azul del cielo', () => {
@@ -193,28 +207,51 @@ describe('objetivo para la lámpara', () => {
     expect(lightTarget(cielo(2100), { ...cfg, extendedColour: false }).mode).toBe('white');
   });
 
-  it('el brillo de la lámpara acompaña al del cielo', () => {
+  it('el brillo acompaña al del cielo pero nunca baja de lo usable', () => {
     expect(lightTarget(cielo(5000, 20_000), cfg).brightness).toBe(100);
-    expect(lightTarget(cielo(5000, 300), cfg).brightness).toBeGreaterThan(40);
-    expect(lightTarget(cielo(5000, 300), cfg).brightness).toBeLessThan(60);
+    // Con el perfil "ambiente" el piso es alto a propósito: es luz para un ambiente.
+    const tenue = lightTarget(cielo(5000, 1), cfg).brightness;
+    expect(tenue).toBeGreaterThanOrEqual(cfg.minBrightness);
+    expect(tenue).toBeLessThan(100);
+    const medio = lightTarget(cielo(5000, 300), cfg).brightness;
+    expect(medio).toBeGreaterThan(tenue);
+    expect(medio).toBeLessThan(100);
   });
 
-  it('entra en la noche con una rampa, no con un salto', () => {
-    const brillos: number[] = [];
-    for (let h = 2; h >= -12; h -= 0.25) brillos.push(evaluate(h, 0, cfg).target.brightness);
-    for (let i = 1; i < brillos.length; i++) {
-      expect(brillos[i]).toBeLessThanOrEqual(brillos[i - 1] + 0.2);
-      expect(brillos[i - 1] - brillos[i]).toBeLessThan(6); // ningún escalón brusco
+  it('el perfil fiel sí deja que la lámpara se apague casi del todo', () => {
+    const fiel = { ...cfg, ...BRIGHTNESS_PROFILES.fiel };
+    expect(lightTarget(cielo(5000, 1), fiel).brightness).toBeLessThan(10);
+    expect(lightTarget(cielo(5000, 20_000), fiel).brightness).toBe(100);
+  });
+
+  it('entra en la noche sin escalones, con cualquiera de los dos perfiles', () => {
+    for (const perfil of [cfg, { ...cfg, ...BRIGHTNESS_PROFILES.fiel }]) {
+      const brillos: number[] = [];
+      for (let h = 2; h >= -12; h -= 0.25) brillos.push(evaluate(h, 0, perfil).target.brightness);
+      for (let i = 1; i < brillos.length; i++) {
+        expect(Math.abs(brillos[i] - brillos[i - 1])).toBeLessThan(6);
+      }
     }
   });
 
-  it('de noche, el modo cálido termina en un resplandor tenue y anaranjado', () => {
+  it('con el perfil fiel el brillo sí baja de forma monótona al caer el sol', () => {
+    const fiel = { ...cfg, ...BRIGHTNESS_PROFILES.fiel };
+    let prev = Infinity;
+    for (let h = 2; h >= -12; h -= 0.25) {
+      const b = evaluate(h, 0, fiel).target.brightness;
+      expect(b).toBeLessThanOrEqual(prev + 0.2);
+      prev = b;
+    }
+  });
+
+  it('de noche queda una luz cálida y, sobre todo, con la que se puede ver', () => {
     const { target: t } = evaluate(-14, 0, cfg);
     expect(t.on).toBe(true);
     expect(t.nightBlend).toBe(1);
     expect(t.cct).toBeCloseTo(cfg.nightCct, -2);
     expect(t.brightness).toBeCloseTo(cfg.nightBrightness, 0);
-    expect(t.mode).toBe('colour');
+    expect(t.brightness).toBeGreaterThan(40); // es iluminación de interior, tiene que servir
+    expect(t.mode).toBe('white'); // el canal blanco da mucha más luz que el modo color
   });
 
   it('de noche, el modo fiel sigue al cielo y queda frío', () => {

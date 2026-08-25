@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { DEFAULT_DAYLIGHT, type DaylightConfig } from '../shared/daylight.ts';
+import { BRIGHTNESS_PROFILES, DAYLIGHT_CONFIG_VERSION, DEFAULT_DAYLIGHT, type DaylightConfig } from '../shared/daylight.ts';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -116,7 +116,18 @@ const DAYLIGHT_FILE = join(CONFIG_DIR, 'daylight.json');
 
 export const daylightStore = {
   load(): DaylightConfig {
-    return { ...DEFAULT_DAYLIGHT, ...readJson<Partial<DaylightConfig>>(DAYLIGHT_FILE, {}) };
+    const stored = readJson<Partial<DaylightConfig>>(DAYLIGHT_FILE, {});
+    const cfg = { ...DEFAULT_DAYLIGHT, ...stored };
+    // La v1 seguía la luz de afuera hasta dejar el ambiente a oscuras y usaba modo color para
+    // colores casi blancos (que en estos focos salen violeta). Se re-aplican esos valores.
+    if ((stored.version ?? 1) < 2) {
+      Object.assign(cfg, BRIGHTNESS_PROFILES.ambiente, {
+        version: DAYLIGHT_CONFIG_VERSION,
+        extendedColour: false,
+        nightCct: DEFAULT_DAYLIGHT.nightCct,
+      });
+    }
+    return cfg;
   },
   save(cfg: DaylightConfig) {
     writeJson(DAYLIGHT_FILE, cfg);
