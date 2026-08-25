@@ -242,7 +242,13 @@ export class LightManager extends EventEmitter {
     super();
     this.discovery.on('device', (f) => {
       const l = this.lights.get(f.id);
-      if (l) l.setIp(f.ip);
+      if (l) {
+        l.setIp(f.ip);
+        if (l.cfg.ip !== f.ip) {
+          l.cfg.ip = f.ip;
+          this.emit('ip-change', l.cfg.id, f.ip);
+        }
+      }
       this.emit('discovery');
     });
     this.discovery.on('log', (m: string) => this.emit('log', m));

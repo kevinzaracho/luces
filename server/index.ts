@@ -20,6 +20,15 @@ app.use(express.json());
 
 const manager = new LightManager(devicesStore.load());
 manager.on('log', (m: string) => console.log(`[luces] ${m}`));
+// Última IP conocida como respaldo si en alguna red no llegan los broadcasts UDP.
+manager.on('ip-change', (id: string, ip: string) => {
+  const list = devicesStore.load();
+  const d = list.find((x) => x.id === id);
+  if (d && d.ip !== ip) {
+    d.ip = ip;
+    devicesStore.save(list);
+  }
+});
 manager.start();
 
 // ---- SSE ----
