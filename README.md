@@ -42,6 +42,11 @@ pnpm scan       # lista los dispositivos Tuya que broadcastean en la LAN
   Peli, Fiesta).
 - **Transición** configurable (Ajustes): instantánea, suave, lenta, muy lenta. La hace esta app
   interpolando pasos hacia cada lámpara.
+- **Modo fiesta** (chip "Fiesta" en "Todas"): loop en el server que cambia el tono de cada luz
+  cada N ms (0,2 s–10 s) con saturación/brillo configurables. Colores al azar con salto mínimo
+  entre uno y otro (10°–180°) o una paleta propia (en orden / mezclados); cada luz distinta o
+  todas juntas; salto seco o fundido; al parar vuelve al estado anterior. Sigue corriendo
+  aunque cierres la app; cualquier otro comando manual la corta. Config en `config/party.json`.
 - Por luz (⋯): renombrar, **temporizador** (apagar/prender sola en 15 min…3 h; lo cuenta el
   bulb), **no molestar** (tras un corte de luz se queda apagada), datos del dispositivo.
 
@@ -69,6 +74,8 @@ Alternativa: si ya tenés las keys (ej. de iot.tuya.com / `tinytuya wizard`), pe
 | POST | `/api/all/set` | mismo body, a todas |
 | POST | `/api/devices/:id/refresh` | re-lee los DPs |
 | PATCH | `/api/devices/:id` | `{ name }` |
+| GET/PATCH | `/api/party` | estado y config del modo fiesta |
+| POST | `/api/party/start` · `/api/party/stop` | `{ config? }` · `{ restore? }` |
 | POST | `/api/setup/qr` | `{ userCode }` → token + QR |
 | GET | `/api/setup/poll?token&userCode` | polea el login; al confirmar baja las keys |
 | POST | `/api/setup/sync` | re-baja dispositivos con la sesión guardada |

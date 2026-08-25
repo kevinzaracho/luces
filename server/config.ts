@@ -73,3 +73,40 @@ export const sessionStore = {
     writeJson(SESSION_FILE, session);
   },
 };
+
+export type PartyConfig = {
+  intervalMs: number;
+  hueMode: 'random' | 'palette';
+  minHueDistance: number;
+  palette: number[];
+  paletteOrder: 'cycle' | 'shuffle';
+  perLight: boolean;
+  fade: boolean;
+  brightness: number;
+  saturation: number;
+  restoreOnStop: boolean;
+};
+
+export const DEFAULT_PARTY: PartyConfig = {
+  intervalMs: 500,
+  hueMode: 'random',
+  minHueDistance: 70,
+  palette: [0, 55, 120, 200, 275, 320],
+  paletteOrder: 'cycle',
+  perLight: true,
+  fade: false,
+  brightness: 100,
+  saturation: 100,
+  restoreOnStop: true,
+};
+
+const PARTY_FILE = join(CONFIG_DIR, 'party.json');
+
+export const partyStore = {
+  load(): PartyConfig {
+    return { ...DEFAULT_PARTY, ...readJson<Partial<PartyConfig>>(PARTY_FILE, {}) };
+  },
+  save(cfg: PartyConfig) {
+    writeJson(PARTY_FILE, cfg);
+  },
+};

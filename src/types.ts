@@ -24,6 +24,22 @@ export type Status = {
   port: number;
   discovered: Found[];
   devices: LightSnapshot[];
+  party: PartyStatus;
 };
+
+export type PartyConfig = {
+  intervalMs: number;
+  hueMode: 'random' | 'palette';
+  minHueDistance: number;
+  palette: number[];
+  paletteOrder: 'cycle' | 'shuffle';
+  perLight: boolean;
+  fade: boolean;
+  brightness: number;
+  saturation: number;
+  restoreOnStop: boolean;
+};
+
+export type PartyStatus = { running: boolean; config: PartyConfig };
 
 export type SetupDevice = { id: string; name: string; hasKey: boolean };

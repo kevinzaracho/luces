@@ -5,7 +5,7 @@ import { LampCard } from './components/LampCard.tsx';
 import { MasterPanel } from './components/MasterPanel.tsx';
 import { SetupWizard } from './components/SetupWizard.tsx';
 import { loadPrefs, savePrefs } from './lib/prefs.ts';
-import type { Found, LightSnapshot, Status } from './types.ts';
+import type { Found, LightSnapshot, PartyStatus, Status } from './types.ts';
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
@@ -14,6 +14,7 @@ export default function App() {
   const [showSetup, setShowSetup] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [transitionMs, setTransitionMs] = useState(() => loadPrefs().transitionMs);
+  const [party, setParty] = useState<PartyStatus | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -21,6 +22,7 @@ export default function App() {
       setStatus(s);
       setLights(s.devices);
       setDiscovered(s.discovered);
+      setParty(s.party);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -33,6 +35,7 @@ export default function App() {
       snapshot: (list) => setLights(list),
       state: (snap) => setLights((prev) => (prev.some((l) => l.id === snap.id) ? prev.map((l) => (l.id === snap.id ? snap : l)) : [...prev, snap])),
       discovery: (found) => setDiscovered(found),
+      party: (p) => setParty(p),
     });
   }, [load]);
 
@@ -79,7 +82,7 @@ export default function App() {
         }}
         onSetup={() => setShowSetup(true)}
       />
-      <MasterPanel lights={lights} transitionMs={transitionMs} />
+      <MasterPanel lights={lights} transitionMs={transitionMs} party={party ?? status.party} />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {lights.map((l, i) => (
           <LampCard key={l.id} light={l} transitionMs={transitionMs} index={i} />

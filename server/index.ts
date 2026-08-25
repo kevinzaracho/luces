@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import { DIST_DIR, devicesStore, sessionStore, type DeviceConfig } from './config.ts';
 import { CloudApi, CloudError, pollLogin, requestQrToken, sessionFromLogin } from './tuya-cloud.ts';
 import { LightManager } from './lights.ts';
+import { Party } from './party.ts';
 
 const PORT = Number(process.env.PORT ?? 3080);
 
@@ -30,6 +31,9 @@ manager.on('ip-change', (id: string, ip: string) => {
   }
 });
 manager.start();
+const party = new Party(manager);
+party.on('log', (m: string) => console.log(`[luces] ${m}`));
+party.on('change', () => broadcast('party', party.status()));
 
 // ---- SSE ----
 const clients = new Set<Response>();
@@ -44,6 +48,7 @@ app.get('/api/events', (req: Request, res: Response) => {
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
   res.flushHeaders();
   res.write(`event: snapshot\ndata: ${JSON.stringify(manager.snapshots())}\n\n`);
+  res.write(`event: party\ndata: ${JSON.stringify(party.status())}\n\n`);
   clients.add(res);
   const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
   req.on('close', () => {
@@ -59,6 +64,7 @@ app.get('/api/status', (_req, res) => {
     session: Boolean(sessionStore.load()),
     hostIps: lanIps(),
     port: PORT,
+    party: party.status(),
     discovered: [...manager.discovery.found.values()],
     devices: manager.snapshots(),
   });
@@ -70,6 +76,7 @@ app.post('/api/devices/:id/set', async (req, res) => {
   const light = manager.lights.get(req.params.id);
   if (!light) return res.status(404).json({ error: 'no existe' });
   try {
+    if (party.running) await party.stop(false);
     await light.set(req.body?.values ?? {}, Number(req.body?.transitionMs ?? 0));
     res.json(light.snapshot());
   } catch (e) {
@@ -91,8 +98,24 @@ app.post('/api/devices/:id/refresh', async (req, res) => {
 app.post('/api/all/set', async (req, res) => {
   const values = req.body?.values ?? {};
   const transitionMs = Number(req.body?.transitionMs ?? 0);
+  if (party.running) await party.stop(false);
   const results = await Promise.allSettled([...manager.lights.values()].map((l) => l.set(values, transitionMs)));
   res.json({ ok: results.filter((r) => r.status === 'fulfilled').length, total: results.length });
+});
+
+// ---- modo fiesta ----
+app.get('/api/party', (_req, res) => res.json(party.status()));
+app.post('/api/party/start', (req, res) => {
+  party.start(req.body?.config);
+  res.json(party.status());
+});
+app.post('/api/party/stop', async (req, res) => {
+  await party.stop(req.body?.restore);
+  res.json(party.status());
+});
+app.patch('/api/party', (req, res) => {
+  party.update(req.body ?? {});
+  res.json(party.status());
 });
 
 // ---- setup por QR (Smart Life) ----

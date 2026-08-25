@@ -1,4 +1,4 @@
-import type { Found, LightSnapshot, SetupDevice, Status } from './types.ts';
+import type { Found, LightSnapshot, PartyConfig, PartyStatus, SetupDevice, Status } from './types.ts';
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...init });
@@ -13,6 +13,10 @@ export const api = {
     req<LightSnapshot>(`/api/devices/${id}/set`, { method: 'POST', body: JSON.stringify({ values, transitionMs }) }),
   setAll: (values: Record<string, unknown>, transitionMs = 0) =>
     req<{ ok: number; total: number }>('/api/all/set', { method: 'POST', body: JSON.stringify({ values, transitionMs }) }),
+  party: () => req<PartyStatus>('/api/party'),
+  partyStart: (config?: Partial<PartyConfig>) => req<PartyStatus>('/api/party/start', { method: 'POST', body: JSON.stringify({ config }) }),
+  partyStop: (restore?: boolean) => req<PartyStatus>('/api/party/stop', { method: 'POST', body: JSON.stringify({ restore }) }),
+  partyUpdate: (patch: Partial<PartyConfig>) => req<PartyStatus>('/api/party', { method: 'PATCH', body: JSON.stringify(patch) }),
   rename: (id: string, name: string) => req(`/api/devices/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   setupQr: (userCode: string) =>
     req<{ token: string; text: string; qrDataUrl: string }>('/api/setup/qr', { method: 'POST', body: JSON.stringify({ userCode }) }),
@@ -29,10 +33,12 @@ export function subscribe(handlers: {
   snapshot: (list: LightSnapshot[]) => void;
   state: (snap: LightSnapshot) => void;
   discovery?: (found: Found[]) => void;
+  party?: (p: PartyStatus) => void;
 }): () => void {
   const es = new EventSource('/api/events');
   es.addEventListener('snapshot', (e) => handlers.snapshot(JSON.parse((e as MessageEvent).data)));
   es.addEventListener('state', (e) => handlers.state(JSON.parse((e as MessageEvent).data)));
   es.addEventListener('discovery', (e) => handlers.discovery?.(JSON.parse((e as MessageEvent).data)));
+  es.addEventListener('party', (e) => handlers.party?.(JSON.parse((e as MessageEvent).data)));
   return () => es.close();
 }

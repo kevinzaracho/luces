@@ -1,13 +1,15 @@
 import { motion } from 'motion/react';
-import { Power } from 'lucide-react';
+import { PartyPopper, Power, Square } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api } from '../api.ts';
 import { caps, fromPct, look } from '../lib/light.ts';
 import { SCENES } from '../lib/scenes.ts';
-import type { LightSnapshot } from '../types.ts';
+import type { LightSnapshot, PartyStatus } from '../types.ts';
+import { PartySheet } from './PartySheet.tsx';
 import { Chip, Slider } from './ui.tsx';
 
-export function MasterPanel({ lights, transitionMs }: { lights: LightSnapshot[]; transitionMs: number }) {
+export function MasterPanel({ lights, transitionMs, party }: { lights: LightSnapshot[]; transitionMs: number; party: PartyStatus }) {
+  const [partyOpen, setPartyOpen] = useState(false);
   const online = lights.filter((l) => l.online);
   const first = online[0];
   const c = useMemo(() => (first ? caps(first) : null), [first]);
@@ -80,11 +82,11 @@ export function MasterPanel({ lights, transitionMs }: { lights: LightSnapshot[];
       </div>
 
       <div className="relative mt-5 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
-        {SCENES.map((s) => (
+        {SCENES.filter((s) => s.id !== 'fiesta').map((s) => (
           <Chip
             key={s.id}
             swatch={s.swatch}
-            active={activeScene === s.id}
+            active={activeScene === s.id && !party.running}
             disabled={!c}
             onClick={() => {
               if (!c) return;
@@ -96,8 +98,35 @@ export function MasterPanel({ lights, transitionMs }: { lights: LightSnapshot[];
             {s.name}
           </Chip>
         ))}
+        <button
+          type="button"
+          disabled={!c}
+          onClick={() => setPartyOpen(true)}
+          className={`flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-[14px] font-semibold transition-colors disabled:opacity-40 ${
+            party.running ? 'border-transparent text-white' : 'border-line bg-surface-2 text-ink-2 hover:bg-surface-3'
+          }`}
+          style={party.running ? { background: 'linear-gradient(90deg,#ff3b30,#ff9500,#34c759,#007aff,#af52de)' } : undefined}
+        >
+          <PartyPopper size={15} />
+          {party.running ? 'Fiesta en curso' : 'Fiesta'}
+        </button>
       </div>
+      {party.running && (
+        <div className="relative mt-4 flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-3">
+          <p className="text-[14px] text-ink-2">
+            <span className="font-semibold text-ink">Modo fiesta</span> · cambia cada {(party.config.intervalMs / 1000).toLocaleString('es-AR', { maximumFractionDigits: 2 })} s ·{' '}
+            {party.config.hueMode === 'random' ? 'colores al azar' : 'tu paleta'}
+          </p>
+          <button
+            onClick={() => void api.partyStop()}
+            className="flex shrink-0 items-center gap-1.5 rounded-full bg-surface-3 px-3.5 py-2 text-[13px] font-semibold"
+          >
+            <Square size={13} fill="currentColor" /> Parar
+          </button>
+        </div>
+      )}
       {err && <p className="mt-3 text-[13px] text-danger">{err}</p>}
+      <PartySheet open={partyOpen} onClose={() => setPartyOpen(false)} party={party} />
     </motion.section>
   );
 }
