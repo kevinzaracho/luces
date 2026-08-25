@@ -8,6 +8,7 @@ pnpm install
 pnpm dev        # server en :3080 + vite en :5180  → http://localhost:5180
 pnpm build && pnpm start   # todo servido desde :3080 (para dejarlo corriendo)
 pnpm scan       # lista los dispositivos Tuya que broadcastean en la LAN
+pnpm test       # tests del modelo solar y de luz natural
 ```
 
 ## Cómo funciona (todo local)
@@ -47,6 +48,10 @@ pnpm scan       # lista los dispositivos Tuya que broadcastean en la LAN
   entre uno y otro (10°–180°) o una paleta propia (en orden / mezclados); cada luz distinta o
   todas juntas; salto seco o fundido; al parar vuelve al estado anterior. Sigue corriendo
   aunque cierres la app; cualquier otro comando manual la corta. Config en `config/party.json`.
+- **Luz natural**: las lámparas siguen al sol y al clima reales. Calcula la posición del sol
+  (algoritmo NOAA), cuánta luz y de qué color deja pasar el cielo, y lo traduce a brillo y
+  temperatura de color. Muestra el clima actual, el pronóstico por hora y por día, las horas
+  del sol y una curva de cómo va a ser la luz en las próximas 24 h. Ver `docs/LUZ-NATURAL.md`.
 - Por luz (⋯): renombrar, **temporizador** (apagar/prender sola en 15 min…3 h; lo cuenta el
   bulb), **no molestar** (tras un corte de luz se queda apagada), datos del dispositivo.
 
@@ -75,6 +80,11 @@ Alternativa: si ya tenés las keys (ej. de iot.tuya.com / `tinytuya wizard`), pe
 | POST | `/api/devices/:id/refresh` | re-lee los DPs |
 | PATCH | `/api/devices/:id` | `{ name }` |
 | GET/PATCH | `/api/party` | estado y config del modo fiesta |
+| GET/PATCH | `/api/daylight` | estado y config de luz natural |
+| POST | `/api/daylight/start` · `/stop` | prender/apagar el modo |
+| GET | `/api/daylight/preview?step=15` | curva de las próximas 24 h |
+| POST | `/api/daylight/weather/refresh` | fuerza una consulta del clima |
+| GET | `/api/places?q=` | buscar una ciudad |
 | POST | `/api/party/start` · `/api/party/stop` | `{ config? }` · `{ restore? }` |
 | POST | `/api/setup/qr` | `{ userCode }` → token + QR |
 | GET | `/api/setup/poll?token&userCode` | polea el login; al confirmar baja las keys |
@@ -95,7 +105,16 @@ server/
   tuya-cloud.ts  port de la API "sharing" de Smart Life (login QR + firma de requests)
   config.ts      config/devices.json y config/session.json
   scan.ts        CLI: pnpm scan
-shared/colour.ts   HSV ↔ hex ↔ formato Tuya, interpolación (lo usan server y front)
+  weather.ts     Open-Meteo con caché y tolerancia a fallos
+  daylight-mode.ts  el bucle de luz natural
+  party.ts       el bucle de modo fiesta
+  auto-mode.ts   un solo modo automático a la vez
+shared/
+  colour.ts      HSV ↔ hex ↔ formato Tuya, interpolación (lo usan server y front)
+  solar.ts       posición del sol, orto/ocaso y crepúsculos (NOAA)
+  cct.ts         temperatura de color → color (locus de Planck y de luz de día)
+  daylight.ts    modelo de luz natural: iluminancia, color del cielo, nubes, mapeo a la lámpara
+  __tests__/     87 tests, incluida la validación contra tablas de referencia
 src/
   App.tsx, components/{LampCard,MasterPanel,Header,SetupWizard,ui}.tsx,
   lib/{light,scenes,prefs}.ts

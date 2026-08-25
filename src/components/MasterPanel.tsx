@@ -1,14 +1,14 @@
 import { motion } from 'motion/react';
-import { PartyPopper, Power, Square } from 'lucide-react';
+import { PartyPopper, Power, Square, SunMedium } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api } from '../api.ts';
 import { caps, fromPct, look } from '../lib/light.ts';
 import { SCENES } from '../lib/scenes.ts';
-import type { LightSnapshot, PartyStatus } from '../types.ts';
+import type { DaylightStatus, LightSnapshot, PartyStatus } from '../types.ts';
 import { PartySheet } from './PartySheet.tsx';
 import { Chip, Slider } from './ui.tsx';
 
-export function MasterPanel({ lights, transitionMs, party }: { lights: LightSnapshot[]; transitionMs: number; party: PartyStatus }) {
+export function MasterPanel({ lights, transitionMs, party, daylight, onDaylight }: { lights: LightSnapshot[]; transitionMs: number; party: PartyStatus; daylight: DaylightStatus; onDaylight: () => void }) {
   const [partyOpen, setPartyOpen] = useState(false);
   const online = lights.filter((l) => l.online);
   const first = online[0];
@@ -33,8 +33,8 @@ export function MasterPanel({ lights, transitionMs, party }: { lights: LightSnap
 
   return (
     <motion.section
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={{ y: 10 }}
+      animate={{ y: 0 }}
       transition={{ duration: 0.35 }}
       className="relative mb-5 overflow-hidden rounded-card border border-line bg-surface p-5 shadow-[var(--shadow)] sm:p-6"
     >
@@ -100,6 +100,16 @@ export function MasterPanel({ lights, transitionMs, party }: { lights: LightSnap
         ))}
         <button
           type="button"
+          onClick={onDaylight}
+          className={`flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-[14px] font-semibold transition-colors ${
+            daylight.running ? 'border-transparent bg-amber text-amber-ink' : 'border-line bg-surface-2 text-ink-2 hover:bg-surface-3'
+          }`}
+        >
+          <SunMedium size={15} />
+          {daylight.running ? 'Siguiendo al sol' : 'Luz natural'}
+        </button>
+        <button
+          type="button"
           disabled={!c}
           onClick={() => setPartyOpen(true)}
           className={`flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-[14px] font-semibold transition-colors disabled:opacity-40 ${
@@ -111,6 +121,17 @@ export function MasterPanel({ lights, transitionMs, party }: { lights: LightSnap
           {party.running ? 'Fiesta en curso' : 'Fiesta'}
         </button>
       </div>
+      {daylight.running && daylight.target && !party.running && (
+        <div className="relative mt-4 flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-3">
+          <p className="text-[14px] text-ink-2">
+            <span className="font-semibold text-ink">Luz natural</span> · {daylight.phaseLabel?.toLowerCase()} en {daylight.config.placeName.split(',')[0]} ·{' '}
+            <span className="num">{Math.round(daylight.target.renderedCct)} K</span> al <span className="num">{Math.round(daylight.target.brightness)}%</span>
+          </p>
+          <button onClick={onDaylight} className="shrink-0 rounded-full bg-surface-3 px-3.5 py-2 text-[13px] font-semibold">
+            Ver
+          </button>
+        </div>
+      )}
       {party.running && (
         <div className="relative mt-4 flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-3">
           <p className="text-[14px] text-ink-2">

@@ -119,7 +119,7 @@ export function SetupWizard({ discovered, hasSession, onDone, onClose }: Props) 
       </div>
 
       <AnimatePresence mode="wait">
-        <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.25 }}>
+        <motion.div key={step} initial={{ x: 24 }} animate={{ x: 0 }} exit={{ x: -24 }} transition={{ duration: 0.25 }}>
           {step === 0 && (
             <>
               <h1 className="mb-3 text-[36px] font-extrabold leading-[1.05] tracking-tight">Buscando luces en tu WiFi</h1>

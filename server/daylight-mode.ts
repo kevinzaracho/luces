@@ -249,7 +249,9 @@ export class Daylight extends EventEmitter {
   preview(stepMinutes = 15, hours = 24): { at: number; cct: number; brightness: number; elevation: number; illuminance: number; on: boolean }[] {
     const snap = this.weather.cached;
     const out = [];
-    const start = Date.now() - 2 * 3_600_000;
+    // Se alinea a la hora en punto para que el gráfico tenga marcas en horas redondas
+    // y no se mueva en cada refresco.
+    const start = Math.floor((Date.now() - 2 * 3_600_000) / 3_600_000) * 3_600_000;
     for (let i = 0; i <= (hours * 60) / stepMinutes; i++) {
       const at = start + i * stepMinutes * 60_000;
       const pos = solarPosition(new Date(at), this.config.latitude, this.config.longitude);

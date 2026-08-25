@@ -49,8 +49,8 @@ export function LampCard({ light, transitionMs, index }: { light: LightSnapshot;
 
   return (
     <motion.section
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={{ y: 14 }}
+      animate={{ y: 0 }}
       transition={{ delay: 0.05 * index, duration: 0.35, ease: 'easeOut' }}
       className="relative overflow-hidden rounded-card border border-line bg-surface p-5 shadow-[var(--shadow)]"
     >

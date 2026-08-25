@@ -1,4 +1,4 @@
-import type { Found, LightSnapshot, PartyConfig, PartyStatus, SetupDevice, Status } from './types.ts';
+import type { DaylightConfig, DaylightStatus, Found, LightSnapshot, PartyConfig, PartyStatus, Place, PreviewPoint, SetupDevice, Status } from './types.ts';
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...init });
@@ -17,6 +17,13 @@ export const api = {
   partyStart: (config?: Partial<PartyConfig>) => req<PartyStatus>('/api/party/start', { method: 'POST', body: JSON.stringify({ config }) }),
   partyStop: (restore?: boolean) => req<PartyStatus>('/api/party/stop', { method: 'POST', body: JSON.stringify({ restore }) }),
   partyUpdate: (patch: Partial<PartyConfig>) => req<PartyStatus>('/api/party', { method: 'PATCH', body: JSON.stringify(patch) }),
+  daylight: () => req<DaylightStatus>('/api/daylight'),
+  daylightStart: (config?: Partial<DaylightConfig>) => req<DaylightStatus>('/api/daylight/start', { method: 'POST', body: JSON.stringify({ config }) }),
+  daylightStop: () => req<DaylightStatus>('/api/daylight/stop', { method: 'POST' }),
+  daylightUpdate: (patch: Partial<DaylightConfig>) => req<DaylightStatus>('/api/daylight', { method: 'PATCH', body: JSON.stringify(patch) }),
+  daylightPreview: (step = 15) => req<{ points: PreviewPoint[]; attribution: { text: string; url: string } }>(`/api/daylight/preview?step=${step}`),
+  refreshWeather: () => req<DaylightStatus>('/api/daylight/weather/refresh', { method: 'POST' }),
+  places: (q: string) => req<{ results: Place[] }>(`/api/places?q=${encodeURIComponent(q)}`),
   rename: (id: string, name: string) => req(`/api/devices/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   setupQr: (userCode: string) =>
     req<{ token: string; text: string; qrDataUrl: string }>('/api/setup/qr', { method: 'POST', body: JSON.stringify({ userCode }) }),
@@ -34,11 +41,13 @@ export function subscribe(handlers: {
   state: (snap: LightSnapshot) => void;
   discovery?: (found: Found[]) => void;
   party?: (p: PartyStatus) => void;
+  daylight?: (d: DaylightStatus) => void;
 }): () => void {
   const es = new EventSource('/api/events');
   es.addEventListener('snapshot', (e) => handlers.snapshot(JSON.parse((e as MessageEvent).data)));
   es.addEventListener('state', (e) => handlers.state(JSON.parse((e as MessageEvent).data)));
   es.addEventListener('discovery', (e) => handlers.discovery?.(JSON.parse((e as MessageEvent).data)));
   es.addEventListener('party', (e) => handlers.party?.(JSON.parse((e as MessageEvent).data)));
+  es.addEventListener('daylight', (e) => handlers.daylight?.(JSON.parse((e as MessageEvent).data)));
   return () => es.close();
 }
