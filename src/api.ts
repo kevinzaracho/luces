@@ -17,7 +17,7 @@ export const api = {
   setupQr: (userCode: string) =>
     req<{ token: string; text: string; qrDataUrl: string }>('/api/setup/qr', { method: 'POST', body: JSON.stringify({ userCode }) }),
   setupPoll: (token: string, userCode: string) =>
-    req<{ status: 'pending' | 'ok'; msg?: string; devices?: { id: string; name: string; hasKey: boolean }[] }>(
+    req<{ status: 'pending' | 'ok'; msg?: string; syncError?: string; devices?: { id: string; name: string; hasKey: boolean }[] }>(
       `/api/setup/poll?token=${encodeURIComponent(token)}&userCode=${encodeURIComponent(userCode)}`,
     ),
   setupSync: () => req<{ devices: { id: string; name: string; hasKey: boolean }[] }>('/api/setup/sync', { method: 'POST' }),

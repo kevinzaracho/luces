@@ -40,9 +40,10 @@ export function Setup({ discovered, hasSession, onDone, onClose }: Props) {
           setResult(r.devices ?? []);
           setQr(null);
           setMsg(null);
+          if (r.syncError) setErr(`Login OK, pero falló bajar los dispositivos: ${r.syncError}. Probá "re-sincronizar".`);
           return;
         }
-        setMsg(`Esperando el escaneo… (${r.msg ?? 'pendiente'})`);
+        setMsg('Esperando que escanees el QR…');
       } catch (e) {
         if (!cancelled) setErr((e as Error).message);
       }
@@ -106,7 +107,7 @@ export function Setup({ discovered, hasSession, onDone, onClose }: Props) {
 
       {result ? (
         <section className="mb-6 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4">
-          <h2 className="mb-2 font-semibold text-emerald-300">Listo. Dispositivos con key:</h2>
+          <h2 className="mb-2 font-semibold text-emerald-300">{result.length ? 'Listo. Dispositivos con key:' : 'Sesión guardada, sin dispositivos todavía'}</h2>
           <ul className="mb-4 space-y-1 text-sm">
             {result.map((d) => (
               <li key={d.id}>
@@ -114,9 +115,16 @@ export function Setup({ discovered, hasSession, onDone, onClose }: Props) {
               </li>
             ))}
           </ul>
-          <button onClick={onDone} className="rounded-xl bg-emerald-400 px-4 py-2 font-bold text-zinc-900">
-            Ir a las luces
-          </button>
+          <div className="flex gap-3">
+            {result.length > 0 && (
+              <button onClick={onDone} className="rounded-xl bg-emerald-400 px-4 py-2 font-bold text-zinc-900">
+                Ir a las luces
+              </button>
+            )}
+            <button disabled={busy} onClick={sync} className="rounded-xl bg-white/10 px-4 py-2 text-sm disabled:opacity-40">
+              Re-sincronizar
+            </button>
+          </div>
         </section>
       ) : (
         <section className="mb-6 rounded-2xl border border-white/10 bg-white/[0.03] p-4">

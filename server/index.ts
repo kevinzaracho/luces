@@ -109,8 +109,12 @@ app.get('/api/setup/poll', async (req, res) => {
     const r = await pollLogin(token, userCode);
     if (!r.ok) return res.json({ status: 'pending', code: r.code, msg: r.msg });
     sessionStore.save(sessionFromLogin(userCode, r.result));
-    const devices = await syncFromCloud();
-    res.json({ status: 'ok', devices: devices.map((d) => ({ id: d.id, name: d.name, hasKey: Boolean(d.key) })) });
+    try {
+      const devices = await syncFromCloud();
+      res.json({ status: 'ok', devices: devices.map((d) => ({ id: d.id, name: d.name, hasKey: Boolean(d.key) })) });
+    } catch (e) {
+      res.json({ status: 'ok', devices: [], syncError: (e as Error).message });
+    }
   } catch (e) {
     res.status(500).json({ error: (e as Error).message });
   }

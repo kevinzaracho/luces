@@ -174,7 +174,11 @@ export class CloudApi {
 
   async listHomes(): Promise<{ id: string; name: string }[]> {
     const r = await this.get('/v1.0/m/life/users/homes');
-    return ((r.result as { id: string | number; name: string }[]) ?? []).map((h) => ({ id: String(h.id), name: h.name }));
+    // La API de dispositivos espera el ownerId (grupo) como homeId, no el id de la casa.
+    return ((r.result as { id: string | number; ownerId?: string | number; name: string }[]) ?? []).map((h) => ({
+      id: String(h.ownerId ?? h.id),
+      name: h.name,
+    }));
   }
 
   async listHomeDevices(homeId: string): Promise<RawDevice[]> {

@@ -71,4 +71,9 @@ la comunidad (`tuyapi`, `tinytuya`). No hay un atajo local: la key sale de la nu
 - `pnpm scan`: descubrimiento en Node de los 3 bulbs (formato 6699 verificado).
 - Server con conexión persistente a cada luz, reconexión, mapeo DP↔code, SSE.
 - Web con setup por QR, dashboard con toggle/brillo/temperatura/color y control "todas".
-- Sin key verificada todavía: **el único paso pendiente es escanear el QR con Smart Life**.
+- Keys obtenidas por QR el 2026-08-24;
+  las 3 conectan por 3.5 y responden a set en local. Producto real: `wvpy9j8l5tl6wori`
+  (categoría `dj` = lámpara), DPs 20–34 + 210.
+- Gotcha del API sharing: `/v1.0/m/life/ha/home/devices` espera el `ownerId` de la casa como
+  `homeId`, no el `id` (si no: "permission deny 1106"). El poll del QR devuelve
+  "Login failed, please scan and try again!" mientras el QR no fue escaneado: es el estado pendiente.
