@@ -149,3 +149,39 @@ blanco, que es donde estos focos son luminosos y neutros.
 
 *(La curva de atenuación del canal blanco no se pudo medir: la exposición automática de la
 cámara la aplana. Haría falta un luxómetro.)*
+
+## Por qué pasa eso: el driver del foco
+
+Las mediciones de arriba tienen una explicación de hardware, y encaja perfecto.
+
+Estos focos RGBCW baratos llevan un driver LED de **5 canales** (familia SM2135 / SM2235 /
+SM2335 / BP1658CJ / BP5758D). Los cinco canales son **R, G, B, blanco frío y blanco cálido**,
+y están divididos en dos grupos: RGB por un lado, los dos blancos por el otro.
+
+**Los dos grupos no pueden encenderse al mismo tiempo.** En el SM2135E es una restricción de
+silicio: el bit alto del registro `0xC1` elige qué grupo sale, y el datasheet lo dice sin
+vueltas — los dos grupos «funcionan de forma alternada bajo control del MCU, no pueden
+funcionar simultáneamente». En los otros chips del grupo sí existe un modo de 5 canales, pero
+el firmware de Tuya igual los trata como excluyentes, y con razón: son drivers lineales de
+alta tensión donde las corrientes se suman. El datasheet del SM2135 calcula que un foco de 8 W
+a 250 V tiene un presupuesto total de ~30 mA — con R+G+B a la vez ya se pasa al doble.
+
+De ahí salen las tres cosas que se midieron:
+
+1. **En modo color los LEDs blancos están apagados del todo.** No es que aporten menos: no
+   aportan nada. Toda la luz sale de los chips R, G y B, que sin fósforo rinden mucho menos
+   lumen por miliamperio y encima tienen un techo de corriente más bajo (45 mA contra 60 mA
+   del grupo blanco en el SM2135). Por eso el modo color dio 13 veces menos luz.
+2. **Un "blanco" pedido en modo color se arma mezclando R+G+B**, sin poder tocar los LEDs
+   blancos. Esa mezcla tiene déficit de verde: por eso incluso con saturación 0 el índice dio
+   0.865 en vez de 1.0.
+3. **El violeta con brillo bajo** es esa misma mezcla llevada al extremo: al bajar el PWM, los
+   canales rojo y verde se cortan antes que el azul y queda magenta.
+
+Conclusión práctica: para **iluminar**, en estos focos hay un solo camino bueno, el canal
+blanco (2700–6500 K), que es donde están los LEDs con fósforo, la corriente más alta y el
+color neutro. El modo color es para efectos —el modo fiesta— no para ver.
+
+*(Si alguna vez se quisieran los dos grupos juntos: hay que flashear OpenBeken, que escribe
+los 5 canales, y bajar las corrientes por grupo para no exceder el presupuesto térmico. Con un
+SM2135E no hay firmware que lo logre. No vale la pena para este proyecto.)*

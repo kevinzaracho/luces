@@ -379,7 +379,7 @@ function DaylightSettings({ open, onClose, cfg }: { open: boolean; onClose: () =
           <Row label="Nubes espesas" hint="Para cielos de tormenta bien oscuros.">
             <Toggle checked={cfg.heavyClouds} onChange={(heavyClouds) => void patch({ heavyClouds })} />
           </Row>
-          <Row label="Usar color fuera del blanco" hint="Sólo para naranjas bien saturados del amanecer. Los celestes pálidos siguen yendo por el canal blanco: en estos focos el modo color da menos luz y vira a violeta.">
+          <Row label="Usar color fuera del blanco" hint="Sólo para naranjas bien saturados del amanecer. En estos focos el modo color apaga los LEDs blancos y mezcla con R+G+B: da 13 veces menos luz y vira a violeta. Los celestes pálidos van siempre por el canal blanco.">
             <Toggle checked={cfg.extendedColour} onChange={(extendedColour) => void patch({ extendedColour })} />
           </Row>
         </div>
