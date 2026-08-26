@@ -309,3 +309,22 @@ describe('continuidad del modelo', () => {
     }
   });
 });
+
+describe('rango del canal blanco configurable', () => {
+  const cielo = (cct: number): SkyLight => ({
+    elevation: 10, cloudCover: 0, illuminance: 5000, clearIlluminance: 5000, cct, phase: 'dia',
+  });
+
+  it('el recorte sigue al extremo cálido que se configure', () => {
+    expect(lightTarget(cielo(2500), { ...DEFAULT_DAYLIGHT, whiteMinK: 2700 }).renderedCct).toBe(2700);
+    expect(lightTarget(cielo(2500), { ...DEFAULT_DAYLIGHT, whiteMinK: 3000 }).renderedCct).toBe(3000);
+    expect(lightTarget(cielo(2850), { ...DEFAULT_DAYLIGHT, whiteMinK: 3000 }).renderedCct).toBe(3000);
+    expect(lightTarget(cielo(2850), { ...DEFAULT_DAYLIGHT, whiteMinK: 2700 }).renderedCct).toBe(2850);
+  });
+
+  it('con 3000 K de extremo cálido, el modo color arranca antes', () => {
+    const cfg = { ...DEFAULT_DAYLIGHT, extendedColour: true };
+    expect(lightTarget(cielo(2850), { ...cfg, whiteMinK: 2700 }).mode).toBe('white');
+    expect(lightTarget(cielo(2850), { ...cfg, whiteMinK: 3000 }).mode).toBe('colour');
+  });
+});

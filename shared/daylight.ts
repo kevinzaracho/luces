@@ -256,7 +256,13 @@ export function brightnessFromIlluminance(lux: number, map: BrightnessMapping = 
 // De la luz de afuera a lo que tiene que hacer la lámpara
 // ---------------------------------------------------------------------------
 
-/** Rango del canal blanco de estas lámparas; fuera de ahí habría que usar modo color. */
+/**
+ * Rango del canal blanco. Es el dato menos confiable de todo el modelo: el DP de temperatura
+ * es un 0-1000 abstracto y cada fabricante lo mapea a los kelvin que quiere. La publicación de
+ * estos focos dice 3000-6500 K, pero los genéricos de esta clase suelen ser 2700-6500 K.
+ * Sin un colorímetro no hay forma de saberlo, así que es configurable: sólo cambia el número
+ * que se muestra y dónde cae el corte hacia el modo color, no la luz que sale.
+ */
 export const WHITE_MIN_K = 2700;
 export const WHITE_MAX_K = 6500;
 
@@ -307,6 +313,9 @@ export type DaylightConfig = {
   nightBrightness: number;
   /** Iluminancia exterior por debajo de la cual se considera de noche (lux). */
   nightLux: number;
+  /** Kelvin reales que corresponden al extremo cálido y frío del canal blanco. */
+  whiteMinK: number;
+  whiteMaxK: number;
   intervalSec: number;
   transitionMs: number;
 };
@@ -331,6 +340,8 @@ export const DEFAULT_DAYLIGHT: DaylightConfig = {
   nightCct: 2700,
   nightBrightness: BRIGHTNESS_PROFILES.ambiente.nightBrightness,
   nightLux: BRIGHTNESS_PROFILES.ambiente.nightLux,
+  whiteMinK: WHITE_MIN_K,
+  whiteMaxK: WHITE_MAX_K,
   intervalSec: 45,
   transitionMs: 20_000,
 };
@@ -382,10 +393,12 @@ export function lightTarget(sky: SkyLight, cfg: DaylightConfig): LightTarget {
 
   const on = !(cfg.nightBehaviour === 'apagar' && nightBlend >= 1);
 
+  const whiteMin = cfg.whiteMinK ?? WHITE_MIN_K;
+  const whiteMax = cfg.whiteMaxK ?? WHITE_MAX_K;
   let mode: 'white' | 'colour' = 'white';
   let hsv: Hsv | null = null;
-  let renderedCct = Math.min(WHITE_MAX_K, Math.max(WHITE_MIN_K, cct));
-  if (cfg.extendedColour && (cct < WHITE_MIN_K || cct > WHITE_MAX_K)) {
+  let renderedCct = Math.min(whiteMax, Math.max(whiteMin, cct));
+  if (cfg.extendedColour && (cct < whiteMin || cct > whiteMax)) {
     const candidate = cctToHsv(cct, cct >= 4000);
     if (candidate.s >= COLOUR_MIN_SATURATION && brightness >= COLOUR_MIN_BRIGHTNESS) {
       mode = 'colour';

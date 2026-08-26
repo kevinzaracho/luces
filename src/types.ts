@@ -64,6 +64,8 @@ export type DaylightConfig = {
   nightCct: number;
   nightBrightness: number;
   nightLux: number;
+  whiteMinK: number;
+  whiteMaxK: number;
   intervalSec: number;
   transitionMs: number;
 };

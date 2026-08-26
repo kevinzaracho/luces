@@ -53,6 +53,8 @@ export function sanitizeDaylight(input: Partial<DaylightConfig>, base: DaylightC
     nightCct: num(c.nightCct, 1700, 6500, DEFAULT_DAYLIGHT.nightCct),
     nightBrightness: num(c.nightBrightness, 1, 100, DEFAULT_DAYLIGHT.nightBrightness),
     nightLux: num(c.nightLux, 0.01, 500, DEFAULT_DAYLIGHT.nightLux),
+    whiteMinK: num(c.whiteMinK, 1800, 4000, DEFAULT_DAYLIGHT.whiteMinK),
+    whiteMaxK: num(c.whiteMaxK, 4500, 9000, DEFAULT_DAYLIGHT.whiteMaxK),
     intervalSec: num(c.intervalSec, MIN_INTERVAL_S, MAX_INTERVAL_S, DEFAULT_DAYLIGHT.intervalSec),
     transitionMs: num(c.transitionMs, 0, 60_000, DEFAULT_DAYLIGHT.transitionMs),
   };
@@ -268,7 +270,7 @@ export class Daylight extends EventEmitter {
     const [bMin, bMax] = range(light, brightCode, v2 ? [10, 1000] : [25, 255]);
     const [tMin, tMax] = range(light, tempCode, v2 ? [0, 1000] : [0, 255]);
     values[brightCode] = Math.round(bMin + ((bMax - bMin) * target.brightness) / 100);
-    const t = (target.renderedCct - 2700) / (6500 - 2700);
+    const t = (target.renderedCct - this.config.whiteMinK) / (this.config.whiteMaxK - this.config.whiteMinK);
     values[tempCode] = Math.round(tMin + (tMax - tMin) * Math.min(1, Math.max(0, t)));
     return values;
   }

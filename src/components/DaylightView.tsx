@@ -407,6 +407,20 @@ function DaylightSettings({ open, onClose, cfg }: { open: boolean; onClose: () =
         </div>
       </Field>
 
+      <Field
+        label="Extremo cálido del foco"
+        hint="El foco recibe un número abstracto, no kelvin: cada fabricante lo mapea distinto. La publicación de estos dice 3000 K, los genéricos parecidos suelen ser 2700 K. Cambia el número que se muestra, no la luz."
+      >
+        <Segmented
+          value={String(cfg.whiteMinK) as '2700' | '3000'}
+          options={[
+            { value: '2700' as const, label: '2700 K' },
+            { value: '3000' as const, label: '3000 K' },
+          ]}
+          onChange={(v) => void patch({ whiteMinK: Number(v) })}
+        />
+      </Field>
+
       <Field label="Límites de brillo" hint="El mínimo manda cuando afuera está oscuro; el de la noche, cuando ya no queda nada de luz.">
         <div className="flex flex-col gap-4">
           <Slider label="Mínimo" value={cfg.minBrightness} gradient="linear-gradient(90deg, var(--surface-3), #fff)" onChange={(v) => void patch({ minBrightness: Math.max(1, v) })} />
