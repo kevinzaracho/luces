@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Compass, Droplets, MapPin, RefreshCw, Search, Sunrise, Sunset, Thermometer, Wind } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../api.ts';
-import { cctToHsv } from '../../shared/cct.ts';
+import { cctToHsv } from '../lib/cct.ts';
 import { hsvToHex } from '../lib/light.ts';
 import type { DaylightConfig, DaylightStatus, Place, PreviewPoint } from '../types.ts';
 import { DayCurve, formatLux } from './DayCurve.tsx';

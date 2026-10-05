@@ -42,7 +42,7 @@ Conclusión: la key **siempre viene de la nube**; el app no la deriva localmente
   strings de `UdpSession::buildPacket`, "AES-GCM ciphertext" y hasta `encryptChaCha20`.
 - La UDP key `yGAdlopoPVldABfn` no aparece en Java: está en el .so (JNI
   `ThingNetworkApi.parseAesData(bytes, localKey)`).
-- Coincide 1:1 con lo que implementan `tuyapi` / `tinytuya` (y `server/discovery.ts`).
+- Coincide 1:1 con lo que implementan `tuyapi` / `tinytuya` (y `server/src/tuya/discovery.rs`).
 
 ## BLE
 

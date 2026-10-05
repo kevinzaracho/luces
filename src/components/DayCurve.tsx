@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { cctToHsv } from '../../shared/cct.ts';
+import { cctToHsv } from '../lib/cct.ts';
 import { hsvToHex } from '../lib/light.ts';
 import type { PreviewPoint, SunTimes } from '../types.ts';
 

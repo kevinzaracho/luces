@@ -5,7 +5,7 @@ set -e
 LABEL=com.kevin.luces
 PLIST=~/Library/LaunchAgents/$LABEL.plist
 DIR=$(cd "$(dirname "$0")/.." && pwd)
-NODE=$(command -v node)
+BIN=$DIR/server/target/release/luces
 LOG=~/Library/Logs/luces.log
 
 if [[ "$1" == "--remove" ]]; then
@@ -13,6 +13,11 @@ if [[ "$1" == "--remove" ]]; then
   rm -f "$PLIST"
   echo "LaunchAgent removido."
   exit 0
+fi
+
+if [[ ! -x "$BIN" ]]; then
+  echo "Falta el binario: corré 'pnpm build' (o 'cargo build --release --manifest-path server/Cargo.toml')."
+  exit 1
 fi
 
 mkdir -p ~/Library/LaunchAgents
@@ -23,10 +28,10 @@ cat > "$PLIST" <<PLIST
 <dict>
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key>
-  <array><string>$NODE</string><string>server/index.ts</string></array>
+  <array><string>$BIN</string></array>
   <key>WorkingDirectory</key><string>$DIR</string>
   <key>EnvironmentVariables</key>
-  <dict><key>NODE_ENV</key><string>production</string><key>PORT</key><string>3080</string></dict>
+  <dict><key>LUCES_ROOT</key><string>$DIR</string><key>PORT</key><string>3080</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>$LOG</string>

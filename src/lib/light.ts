@@ -1,7 +1,7 @@
 import type { LightSnapshot } from '../types.ts';
-import { decodeColour, hsvToHex, type ColourVersion } from '../../shared/colour.ts';
+import { decodeColour, hsvToHex, type ColourVersion } from './colour.ts';
 
-export * from '../../shared/colour.ts';
+export * from './colour.ts';
 
 export type Caps = {
   power?: string;

@@ -17,7 +17,7 @@ pronóstico del clima ──► nubosidad efectiva
                 brillo % + modo blanco/color de la lámpara
 ```
 
-### 1. Posición del sol — `shared/solar.ts`
+### 1. Posición del sol — `server/src/model/solar.rs`
 
 Algoritmo NOAA (Solar Calculator). Devuelve elevación (aparente y geométrica), azimut,
 declinación y ecuación del tiempo; y por bisección, orto, ocaso, los tres crepúsculos y las
@@ -28,7 +28,7 @@ crepúsculos) ya llevan la refracción incorporada, así que se aplican a la ele
 **geométrica**. Aplicar además la corrección de refracción alarga el día unos 2,4 minutos.
 Validado contra Open-Meteo para estas coordenadas: el largo del día coincide dentro de 15 s.
 
-### 2. Cuánta luz hay afuera — `clearSkyIlluminance`
+### 2. Cuánta luz hay afuera — `clear_sky_illuminance`
 
 Modelo **ATMOS** de Janiczek & DeYoung (1987), *USNO Circular 171*: una sola expresión
 continua desde el cenit hasta el crepúsculo astronómico que además separa el haz solar
@@ -48,7 +48,7 @@ Acá está lo contraintuitivo, y es lo que más cambia el resultado:
 
 Adentro de una casa la respuesta está en el medio, y por una razón geométrica: una **ventana
 vertical** recibe el haz casi de frente (∝ cos h) mientras que el piso lo recibe rasante
-(∝ sen h). Por eso un atardecer entra dorado y no azul. `windowCct()` calcula esa mezcla con
+(∝ sen h). Por eso un atardecer entra dorado y no azul. `window_cct()` calcula esa mezcla con
 las iluminancias reales sobre un plano vertical, y el ajuste **"sol directo"** interpola entre
 la luz global (nada de sol directo) y la de la ventana (ventana de cara al sol).
 
@@ -101,7 +101,14 @@ implementaciones existentes de este tipo de modo.
   incorporar nubosidad quedaron cerrados por fuera de alcance.
 - **No se repiten órdenes que no cambian nada** (umbrales de 20 K y 0,8 %), la transición siempre
   es más corta que el intervalo, y se apunta a dónde va a estar el sol a mitad del fundido.
-- **Cualquier cambio manual corta el modo**, igual que el modo fiesta.
+- **Cualquier cambio manual corta el modo**, igual que el modo fiesta. Prender o apagar no: eso
+  sigue siendo "que se ajuste sola".
+- **No prende luces.** El modo ajusta las que están prendidas; una apagada (desde antes o porque
+  la apagaron por fuera: Google Home, la app, la tecla) queda apagada.
+- **Una luz que se prende se suma al instante.** Apenas el foco avisa que lo prendieron (o que
+  volvió de un corte de la llave) toma el color del cielo con un fundido de 1,5 s, sin esperar
+  la próxima vuelta del cálculo. De noche con "apagar", si la prendés a mano se respeta.
+- **Sobrevive a un reinicio del server**: si estaba activo, se retoma solo al arrancar.
 
 ## Precisión y límites
 

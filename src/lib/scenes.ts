@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { BookOpen, Clapperboard, Moon, PartyPopper, Sofa, Sun } from 'lucide-react';
-import { encodeColour } from '../../shared/colour.ts';
+import { encodeColour } from './colour.ts';
 import { fromPct, type Caps } from './light.ts';
 
 export type Scene = {

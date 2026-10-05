@@ -4,7 +4,7 @@ Fecha: 2026-08-24. Red: WiFi de 2.4 GHz, 192.168.1.0/24.
 
 ## Lo que hay en la red
 
-Escaneo UDP (`tinytuya scan` y luego `pnpm scan`, implementación propia en Node):
+Escaneo UDP (`tinytuya scan` y luego `pnpm scan`, implementación propia; hoy en Rust):
 
 | IP | Device ID | MAC | Versión | Producto |
 |---|---|---|---|---|
@@ -15,7 +15,7 @@ Escaneo UDP (`tinytuya scan` y luego `pnpm scan`, implementación propia en Node
 - OUI `bc:35:1e` = Tuya Smart Inc. Las tres son el mismo producto (mismo `productKey`).
 - Broadcastean cada ~5–15 s en el puerto UDP **7000** con el formato `6699`
   (AES-128-GCM, key = md5("yGAdlopoPVldABfn"), AAD = header). Responden más rápido si
-  alguien manda el broadcast "from app" a 7000 (eso hace `discovery.ts` cada 6 s).
+  alguien manda el broadcast "from app" a 7000 (eso hace `server/src/tuya/discovery.rs` cada 6 s).
 - Protocolo **3.5**: el más nuevo. Control por TCP 6668 con negociación de session key
   (msg 0x03/0x04/0x05) + AES-GCM. Todo derivado de la **local key** (16 chars).
 
@@ -24,8 +24,9 @@ Escaneo UDP (`tinytuya scan` y luego `pnpm scan`, implementación propia en Node
 - La key la genera la nube Tuya cuando el dispositivo se vincula y se la manda al bulb y a la app.
 - No viaja por la LAN en claro: el handshake 3.5 sólo intercambia nonces cifrados con ella.
 - Probado con key falsa contra 192.168.1.5: el bulb acepta el TCP, recibe el msg 0x03 y
-  **cierra el socket a los 0,5 s**. `tuyapi.connect()` no rechaza ni emite nada en ese caso
-  (por eso `lights.ts` tiene timeout propio de 8 s).
+  **cierra el socket a los 0,5 s**. `tuyapi.connect()` no rechazaba ni emitía nada en ese caso
+  (por eso había un timeout propio de 8 s). La implementación en Rust detecta el corte y falla
+  en el acto (`server/src/tuya/device.rs`).
 
 ## Formas de conseguir la key (de menos a más fricción)
 
@@ -37,7 +38,7 @@ Escaneo UDP (`tinytuya scan` y luego `pnpm scan`, implementación propia en Node
    devuelve cada dispositivo **con `local_key`**, y `/v1.0/m/life/devices/{id}/status` el
    mapeo `dpId → code` (`dpStatusRelationDTOS`). Requests firmadas con
    HMAC-SHA256(md5(rid+refresh_token)) y query/body cifrados AES-128-GCM
-   (port en `server/tuya-cloud.ts`, sacado de `tuya-device-sharing-sdk`).
+   (port en `server/src/tuya/cloud.rs`, sacado de `tuya-device-sharing-sdk`).
    No requiere cuenta de developer ni "cloud project".
 2. **Tuya IoT Platform** (iot.tuya.com): cuenta developer, cloud project, linkear la app
    por QR, y `python -m tinytuya wizard` con API key/secret. Trial gratis pero expira y
@@ -68,7 +69,7 @@ la comunidad (`tuyapi`, `tinytuya`). No hay un atajo local: la key sale de la nu
 
 ## Lo que quedó hecho
 
-- `pnpm scan`: descubrimiento en Node de los 3 bulbs (formato 6699 verificado).
+- `pnpm scan`: descubrimiento de los 3 bulbs (formato 6699 verificado).
 - Server con conexión persistente a cada luz, reconexión, mapeo DP↔code, SSE.
 - Web con setup por QR, dashboard con toggle/brillo/temperatura/color y control "todas".
 - Keys obtenidas por QR el 2026-08-24;

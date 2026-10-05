@@ -1,15 +1,19 @@
 # luces
 
 Control local (sin nube) de las 3 luces Tuya del depto desde una web app propia.
-Vite + React + Tailwind en el front; Node 24 (TypeScript sin build) + `tuyapi` en el back.
+Vite + React + Tailwind en el front; Rust (tokio + axum) en el back, con el protocolo local
+de Tuya implementado a mano (sin `tuyapi`).
 
 ```
 pnpm install
-pnpm dev        # server en :3080 + vite en :5180  → http://localhost:5180
-pnpm build && pnpm start   # todo servido desde :3080 (para dejarlo corriendo)
-pnpm scan       # lista los dispositivos Tuya que broadcastean en la LAN
-pnpm test       # tests del modelo solar y de luz natural
+pnpm dev        # server en :3080 (cargo run) + vite en :5180  → http://localhost:5180
+pnpm build && pnpm start   # front + binario release; todo servido desde :3080
+pnpm scan       # lista los dispositivos Tuya que broadcastean en la LAN (pnpm scan 30: 30 s)
+pnpm test       # tests del server (cargo test) y del front (vitest)
 ```
+
+Hace falta Rust estable (`rustup`); el binario queda en `server/target/release/luces`.
+El server en modo dev no se recarga solo al editar: cortar y volver a correr `pnpm dev`.
 
 ## Cómo funciona (todo local)
 
@@ -33,8 +37,9 @@ pnpm test       # tests del modelo solar y de luz natural
   lado como si estuvieras en casa. Cero puertos abiertos en el router, cero exposición pública.
   (El router del ISP está detrás de CGNAT, así que port-forwarding no es opción igual.)
 - **Siempre corriendo:** `pnpm build && zsh deploy/install-launchagent.sh` instala un
-  LaunchAgent que arranca el server con la sesión y lo relanza si muere
-  (`--remove` para sacarlo). Log en `~/Library/Logs/luces.log`.
+  LaunchAgent que arranca el binario con la sesión y lo relanza si muere
+  (`--remove` para sacarlo). Log en `~/Library/Logs/luces.log`. Después de recompilar,
+  macOS puede volver a pedir permiso de **red local** para `luces`: sin eso no llega a las luces.
 
 ## Funciones
 
@@ -46,12 +51,15 @@ pnpm test       # tests del modelo solar y de luz natural
 - **Modo fiesta** (chip "Fiesta" en "Todas"): loop en el server que cambia el tono de cada luz
   cada N ms (0,2 s–10 s) con saturación/brillo configurables. Colores al azar con salto mínimo
   entre uno y otro (10°–180°) o una paleta propia (en orden / mezclados); cada luz distinta o
-  todas juntas; salto seco o fundido; al parar vuelve al estado anterior. Sigue corriendo
-  aunque cierres la app; cualquier otro comando manual la corta. Config en `config/party.json`.
+  todas juntas; salto seco o fundido; al parar vuelve al estado anterior (también si se cierra
+  el server en plena fiesta). Sigue corriendo aunque cierres la app; cualquier otro comando
+  manual la corta. Config en `config/party.json`.
 - **Luz natural**: las lámparas siguen al sol y al clima reales. Calcula la posición del sol
   (algoritmo NOAA), cuánta luz y de qué color deja pasar el cielo, y lo traduce a brillo y
   temperatura de color. Muestra el clima actual, el pronóstico por hora y por día, las horas
-  del sol y una curva de cómo va a ser la luz en las próximas 24 h. Ver `docs/LUZ-NATURAL.md`.
+  del sol y una curva de cómo va a ser la luz en las próximas 24 h. Una luz que prendés (app,
+  tecla o web) toma el color del cielo al instante, y el modo sigue activo aunque el server se
+  reinicie. Ver `docs/LUZ-NATURAL.md`.
 - Por luz (⋯): renombrar, **temporizador** (apagar/prender sola en 15 min…3 h; lo cuenta el
   bulb), **no molestar** (tras un corte de luz se queda apagada), datos del dispositivo.
 
@@ -74,7 +82,7 @@ Alternativa: si ya tenés las keys (ej. de iot.tuya.com / `tinytuya wizard`), pe
 | Método | Ruta | Qué hace |
 |---|---|---|
 | GET | `/api/status` | config, sesión cloud, descubiertos, estado de cada luz |
-| GET | `/api/events` | SSE: `snapshot`, `state`, `discovery` |
+| GET | `/api/events` | SSE: `snapshot`, `state`, `discovery`, `party`, `daylight` |
 | POST | `/api/devices/:id/set` | `{ values: { switch_led: true, bright_value_v2: 500 }, transitionMs?: 400 }` |
 | POST | `/api/all/set` | mismo body, a todas |
 | POST | `/api/devices/:id/refresh` | re-lee los DPs |
@@ -98,26 +106,31 @@ de la nube (o los defaults de lámpara si la config fue manual).
 ## Estructura
 
 ```
-server/
-  index.ts       API HTTP + SSE + static de dist/
-  lights.ts      Light (tuyapi, reconexión, mapeo DP↔code) + LightManager
-  discovery.ts   descubrimiento UDP (formatos 55AA y 6699)
-  tuya-cloud.ts  port de la API "sharing" de Smart Life (login QR + firma de requests)
-  config.ts      config/devices.json y config/session.json
-  scan.ts        CLI: pnpm scan
-  weather.ts     Open-Meteo con caché y tolerancia a fallos
-  daylight-mode.ts  el bucle de luz natural
-  party.ts       el bucle de modo fiesta
-  auto-mode.ts   un solo modo automático a la vez
-shared/
-  colour.ts      HSV ↔ hex ↔ formato Tuya, interpolación (lo usan server y front)
-  solar.ts       posición del sol, orto/ocaso y crepúsculos (NOAA)
-  cct.ts         temperatura de color → color (locus de Planck y de luz de día)
-  daylight.ts    modelo de luz natural: iluminancia, color del cielo, nubes, mapeo a la lámpara
-  __tests__/     87 tests, incluida la validación contra tablas de referencia
+server/                 el back, en Rust (crate `luces`)
+  src/main.rs           arranque del server y CLI (`luces scan`)
+  src/api.rs            API HTTP + SSE + static de dist/ (axum)
+  src/lights.rs         Light (conexión, reconexión con backoff, mapeo DP↔code, fundidos) + LightManager
+  src/tuya/protocol.rs  paquetes 55AA/6699, cifrado, clave de sesión 3.4/3.5 (3.1–3.5)
+  src/tuya/device.rs    la conexión TCP con un foco: handshake, heartbeat, set/query
+  src/tuya/discovery.rs descubrimiento UDP (6666/6667/7000)
+  src/tuya/cloud.rs     port de la API "sharing" de Smart Life (login QR + firma de requests)
+  src/config.rs         config/*.json (mismo formato que escribía la versión en Node)
+  src/weather.rs        Open-Meteo con caché y tolerancia a fallos
+  src/daylight_mode.rs  el bucle de luz natural
+  src/party.rs          el bucle de modo fiesta
+  src/auto_mode.rs      un solo modo automático a la vez
+  src/qr.rs             el QR del setup como PNG
+  src/js.rs             semántica de JS donde importa (JSON, orden de DPs, saneo de entradas)
+  src/model/            colour, solar (NOAA), cct (locus de Planck y de luz de día),
+                        daylight (iluminancia, color del cielo, nubes, mapeo a la lámpara)
+  tests/                el protocolo contra vectores de tuyapi (byte a byte)
 src/
-  App.tsx, components/{LampCard,MasterPanel,Header,SetupWizard,ui}.tsx,
-  lib/{light,scenes,prefs}.ts
+  App.tsx, components/{LampCard,MasterPanel,Header,SetupWizard,DaylightView,…}.tsx,
+  lib/{light,scenes,prefs,colour,cct}.ts
 deploy/install-launchagent.sh   dejarlo corriendo siempre en la Mac
 docs/INVESTIGACION.md   qué se probó, qué se descubrió, alternativas (BLE, APK, flasheo)
 ```
+
+Los tests del server (`cargo test --manifest-path server/Cargo.toml`) cubren el modelo solar y
+de luz natural contra tablas de referencia, el protocolo contra tuyapi, y la conexión, los
+fundidos y la reconexión contra un foco simulado.
