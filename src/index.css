@@ -1,4 +1,6 @@
-@import "tailwindcss";
+/* Las clases están sólo en src/. Sin esto Tailwind escanea todo el repo y, en dev, recarga la
+   página cada vez que el server escribe config/*.json (un horario, luz natural, una IP). */
+@import "tailwindcss" source("../src");
 
 /* ---- tokens: dark-first (app de luces, se usa de noche); light si el sistema lo pide ---- */
 :root {
