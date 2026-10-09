@@ -28,11 +28,16 @@ function colour(c: Caps, h: number, s: number, vv: number): Record<string, unkno
   return v;
 }
 
+/** Las escenas en blanco: brillo y temperatura en % (0 cálida → 100 fría). Los horarios las usan. */
+export const WHITE_SCENES = [
+  { id: 'noche', name: 'Noche', icon: Moon, swatch: '#ff9a3c', brightness: 8, temperature: 0 },
+  { id: 'relax', name: 'Relax', icon: Sofa, swatch: '#ffb455', brightness: 35, temperature: 12 },
+  { id: 'lectura', name: 'Lectura', icon: BookOpen, swatch: '#ffe2b8', brightness: 85, temperature: 55 },
+  { id: 'dia', name: 'Día', icon: Sun, swatch: '#d8e6ff', brightness: 100, temperature: 100 },
+] as const;
+
 export const SCENES: Scene[] = [
-  { id: 'noche', name: 'Noche', icon: Moon, swatch: '#ff9a3c', values: (c) => white(c, 8, 0) },
-  { id: 'relax', name: 'Relax', icon: Sofa, swatch: '#ffb455', values: (c) => white(c, 35, 12) },
-  { id: 'lectura', name: 'Lectura', icon: BookOpen, swatch: '#ffe2b8', values: (c) => white(c, 85, 55) },
-  { id: 'dia', name: 'Día', icon: Sun, swatch: '#d8e6ff', values: (c) => white(c, 100, 100) },
+  ...WHITE_SCENES.map((s) => ({ ...s, values: (c: Caps) => white(c, s.brightness, s.temperature) })),
   { id: 'peli', name: 'Peli', icon: Clapperboard, swatch: '#c2410c', values: (c) => colour(c, 24, 0.95, 0.3) },
   { id: 'fiesta', name: 'Fiesta', icon: PartyPopper, swatch: '#d946ef', values: (c) => colour(c, 300, 1, 1) },
 ];

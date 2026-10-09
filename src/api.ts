@@ -1,4 +1,6 @@
-import type { DaylightConfig, DaylightStatus, Found, LightSnapshot, PartyConfig, PartyStatus, Place, PreviewPoint, SetupDevice, Status } from './types.ts';
+import type {
+  DaylightConfig, DaylightStatus, Found, LightSnapshot, PartyConfig, PartyStatus, Place, PreviewPoint, ScheduleDraft, SchedulesStatus, SetupDevice, Status,
+} from './types.ts';
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...init });
@@ -24,6 +26,12 @@ export const api = {
   daylightPreview: (step = 15) => req<{ points: PreviewPoint[]; attribution: { text: string; url: string } }>(`/api/daylight/preview?step=${step}`),
   refreshWeather: () => req<DaylightStatus>('/api/daylight/weather/refresh', { method: 'POST' }),
   places: (q: string) => req<{ results: Place[] }>(`/api/places?q=${encodeURIComponent(q)}`),
+  schedules: () => req<SchedulesStatus>('/api/schedules'),
+  scheduleCreate: (draft: ScheduleDraft) => req<SchedulesStatus>('/api/schedules', { method: 'POST', body: JSON.stringify(draft) }),
+  scheduleUpdate: (id: string, patch: Partial<ScheduleDraft>) =>
+    req<SchedulesStatus>(`/api/schedules/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  scheduleDelete: (id: string) => req<SchedulesStatus>(`/api/schedules/${id}`, { method: 'DELETE' }),
+  scheduleTry: (draft: ScheduleDraft) => req<{ ok: boolean; note: string }>('/api/schedules/try', { method: 'POST', body: JSON.stringify(draft) }),
   rename: (id: string, name: string) => req(`/api/devices/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   setupQr: (userCode: string) =>
     req<{ token: string; text: string; qrDataUrl: string }>('/api/setup/qr', { method: 'POST', body: JSON.stringify({ userCode }) }),
@@ -42,6 +50,7 @@ export function subscribe(handlers: {
   discovery?: (found: Found[]) => void;
   party?: (p: PartyStatus) => void;
   daylight?: (d: DaylightStatus) => void;
+  schedules?: (s: SchedulesStatus) => void;
 }): () => void {
   const es = new EventSource('/api/events');
   es.addEventListener('snapshot', (e) => handlers.snapshot(JSON.parse((e as MessageEvent).data)));
@@ -49,5 +58,6 @@ export function subscribe(handlers: {
   es.addEventListener('discovery', (e) => handlers.discovery?.(JSON.parse((e as MessageEvent).data)));
   es.addEventListener('party', (e) => handlers.party?.(JSON.parse((e as MessageEvent).data)));
   es.addEventListener('daylight', (e) => handlers.daylight?.(JSON.parse((e as MessageEvent).data)));
+  es.addEventListener('schedules', (e) => handlers.schedules?.(JSON.parse((e as MessageEvent).data)));
   return () => es.close();
 }

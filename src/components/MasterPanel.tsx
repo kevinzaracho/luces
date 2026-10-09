@@ -1,15 +1,39 @@
 import { motion } from 'motion/react';
-import { PartyPopper, Power, Square, SunMedium } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { AlarmClock, PartyPopper, Power, Square, SunMedium } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.ts';
 import { caps, fromPct, look } from '../lib/light.ts';
 import { SCENES } from '../lib/scenes.ts';
-import type { DaylightStatus, LightSnapshot, PartyStatus } from '../types.ts';
+import { lightsLabel, safeZone, upcoming, whenLabel } from '../lib/schedules.ts';
+import type { DaylightStatus, LightSnapshot, PartyStatus, SchedulesStatus } from '../types.ts';
 import { PartySheet } from './PartySheet.tsx';
+import { SchedulesSheet } from './SchedulesSheet.tsx';
 import { Chip, Slider } from './ui.tsx';
 
-export function MasterPanel({ lights, transitionMs, party, daylight, onDaylight }: { lights: LightSnapshot[]; transitionMs: number; party: PartyStatus; daylight: DaylightStatus; onDaylight: () => void }) {
+export function MasterPanel({
+  lights,
+  transitionMs,
+  party,
+  daylight,
+  schedules,
+  onDaylight,
+}: {
+  lights: LightSnapshot[];
+  transitionMs: number;
+  party: PartyStatus;
+  daylight: DaylightStatus;
+  schedules: SchedulesStatus;
+  onDaylight: () => void;
+}) {
   const [partyOpen, setPartyOpen] = useState(false);
+  const [schedulesOpen, setSchedulesOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const activeSchedules = schedules.schedules.filter((s) => s.enabled).length;
+  const soon = upcoming(schedules.schedules);
   const online = lights.filter((l) => l.online);
   const first = online[0];
   const c = useMemo(() => (first ? caps(first) : null), [first]);
@@ -120,6 +144,17 @@ export function MasterPanel({ lights, transitionMs, party, daylight, onDaylight 
           <PartyPopper size={15} />
           {party.running ? 'Fiesta en curso' : 'Fiesta'}
         </button>
+        <button
+          type="button"
+          onClick={() => setSchedulesOpen(true)}
+          className="flex shrink-0 items-center gap-2 rounded-full border border-line bg-surface-2 px-3.5 py-2 text-[14px] font-semibold text-ink-2 transition-colors hover:bg-surface-3"
+        >
+          <AlarmClock size={15} />
+          Horarios
+          {activeSchedules > 0 && (
+            <span className="num grid h-5 min-w-5 place-items-center rounded-full bg-amber px-1.5 text-[11px] font-bold text-amber-ink">{activeSchedules}</span>
+          )}
+        </button>
       </div>
       {daylight.running && daylight.target && !party.running && (
         <div className="relative mt-4 flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-3">
@@ -146,8 +181,25 @@ export function MasterPanel({ lights, transitionMs, party, daylight, onDaylight 
           </button>
         </div>
       )}
+      {soon?.next != null && (
+        <button
+          type="button"
+          onClick={() => setSchedulesOpen(true)}
+          className="relative mt-3 flex w-full items-center gap-2.5 rounded-2xl px-1 py-1 text-left text-[14px] text-ink-2 transition-colors hover:text-ink"
+        >
+          <AlarmClock size={15} className="shrink-0 text-amber" />
+          <span className="min-w-0 truncate">
+            <span className="font-semibold text-ink">{soon.action === 'on' ? 'Se prenden' : 'Se apagan'}</span>
+            {' '}
+            {soon.lights.length ? lightsLabel(soon.lights, lights).toLowerCase() : 'todas'}{' '}
+            <span className="num">{whenLabel(soon.next, now, safeZone(schedules.timezone))}</span>
+            {soon.fadeMin > 0 ? ', de a poco' : ''}
+          </span>
+        </button>
+      )}
       {err && <p className="mt-3 text-[13px] text-danger">{err}</p>}
       <PartySheet open={partyOpen} onClose={() => setPartyOpen(false)} party={party} />
+      <SchedulesSheet open={schedulesOpen} onClose={() => setSchedulesOpen(false)} status={schedules} lights={lights} daylight={daylight} />
     </motion.section>
   );
 }

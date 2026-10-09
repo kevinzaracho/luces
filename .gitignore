@@ -6,4 +6,5 @@ config/session.json
 config/party.json
 config/daylight.json
 config/modes.json
+config/schedules.json
 .DS_Store

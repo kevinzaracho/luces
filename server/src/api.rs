@@ -8,6 +8,7 @@ use crate::js;
 use crate::lights::{LightManager, LightSnapshot};
 use crate::party::PartyStatus;
 use crate::qr;
+use crate::schedule::{SchedulesStatus, Scheduler};
 use crate::tuya::cloud::{self, CloudApi, Poll};
 use crate::tuya::discovery::{Found, local_broadcasts};
 use crate::weather::{self, Attribution, WEATHER_ATTRIBUTION};
@@ -33,6 +34,7 @@ use tower_http::services::{ServeDir, ServeFile};
 pub struct App {
     pub manager: Arc<LightManager>,
     pub modes: AutoModes,
+    pub schedules: Arc<Scheduler>,
     pub hub: Hub,
     pub port: u16,
 }
@@ -113,6 +115,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/daylight/stop", post(daylight_stop))
         .route("/api/daylight/weather/refresh", post(weather_refresh))
         .route("/api/places", get(places))
+        .route("/api/schedules", get(schedules_status).post(schedule_create))
+        .route("/api/schedules/{id}", patch(schedule_update).delete(schedule_delete))
+        .route("/api/schedules/try", post(schedule_try))
         .route("/api/setup/qr", post(setup_qr))
         .route("/api/setup/poll", get(setup_poll))
         .route("/api/setup/sync", post(setup_sync))
@@ -134,11 +139,12 @@ fn sse(event: &'static str, data: String) -> Event {
     Event::default().event(event).data(data)
 }
 
-fn full_state(app: &App) -> [Event; 3] {
+fn full_state(app: &App) -> [Event; 4] {
     [
         sse("snapshot", js::stringify(&app.manager.snapshots())),
         sse("party", js::stringify(&app.modes.party.status())),
         sse("daylight", js::stringify(&app.modes.daylight.status())),
+        sse("schedules", js::stringify(&app.schedules.status())),
     ]
 }
 
@@ -172,6 +178,7 @@ struct Status {
     port: u16,
     party: PartyStatus,
     daylight: DaylightStatus,
+    schedules: SchedulesStatus,
     weather_attribution: Attribution,
     discovered: Vec<Found>,
     devices: Vec<LightSnapshot>,
@@ -186,6 +193,7 @@ async fn status(State(app): AppState) -> Response {
         port: app.port,
         party: app.modes.party.status(),
         daylight: app.modes.daylight.status(),
+        schedules: app.schedules.status(),
         weather_attribution: WEATHER_ATTRIBUTION,
         discovered: app.manager.discovery.found(),
         devices,
@@ -303,6 +311,32 @@ async fn places(Query(query): Query<HashMap<String, String>>) -> Response {
         Ok(results) => json(&json!({ "results": results })),
         Err(e) => error(StatusCode::BAD_GATEWAY, e),
     }
+}
+
+// ---- horarios ----
+
+async fn schedules_status(State(app): AppState) -> Response {
+    json(&app.schedules.status())
+}
+
+async fn schedule_create(State(app): AppState, body: Body) -> Response {
+    app.schedules.create(&body.0);
+    json(&app.schedules.status())
+}
+
+async fn schedule_update(State(app): AppState, Path(id): Path<String>, body: Body) -> Response {
+    match app.schedules.update(&id, &body.0) {
+        Some(_) => json(&app.schedules.status()),
+        None => error(StatusCode::NOT_FOUND, "no existe"),
+    }
+}
+
+async fn schedule_delete(State(app): AppState, Path(id): Path<String>) -> Response {
+    if app.schedules.delete(&id) { json(&app.schedules.status()) } else { error(StatusCode::NOT_FOUND, "no existe") }
+}
+
+async fn schedule_try(State(app): AppState, body: Body) -> Response {
+    json(&app.schedules.try_now(&body.0).await)
 }
 
 // ---- setup por QR (Smart Life) ----

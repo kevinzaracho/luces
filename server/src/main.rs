@@ -8,6 +8,7 @@ use luces::hub::{Hub, log};
 use luces::js;
 use luces::lights::LightManager;
 use luces::party::Party;
+use luces::schedule::Scheduler;
 use luces::tuya::discovery::Discovery;
 use socket2::{Domain, Socket, Type};
 use std::collections::HashMap;
@@ -110,7 +111,10 @@ async fn serve() {
         daylight.start(None);
     }
 
-    let app = Arc::new(App { manager, modes: AutoModes { party, daylight }, hub, port });
+    let schedules = Scheduler::new(manager.clone(), party.clone(), daylight.clone(), hub.clone());
+    schedules.start();
+
+    let app = Arc::new(App { manager, modes: AutoModes { party, daylight }, schedules, hub, port });
     {
         // Al cerrar en plena fiesta, las luces vuelven a como estaban (si así está configurado).
         // Luz natural no se toca: queda anotada para retomarla al volver a arrancar.

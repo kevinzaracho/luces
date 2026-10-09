@@ -63,6 +63,14 @@ El server en modo dev no se recarga solo al editar: cortar y volver a correr `pn
   del sol y una curva de cómo va a ser la luz en las próximas 24 h. Una luz que prendés (app,
   tecla o web) toma el color del cielo al instante, y el modo sigue activo aunque el server se
   reinicie. Ver `docs/LUZ-NATURAL.md`.
+- **Horarios** (chip "Horarios" en "Todas"): prender o apagar luces solas a una hora fija o
+  con el amanecer/atardecer (± hasta 2 h, se acomoda cada día), los días que quieras o una sola
+  vez; todas o algunas. Al prender: como estaba, con luz natural o con una escena/brillo y
+  temperatura a medida. Con **fundido**: el amanecer gradual arranca al mínimo y cálida y sube
+  de a poco; el apagado gradual baja hasta apagarse y deja la luz con su brillo de siempre para
+  la próxima. Si la tocás mientras funde, se queda como la dejaste. "Probar" hace ya lo que
+  está en el editor. Los corre el server (hora de la Mac); si no andaba a esa hora, lo hace al
+  volver si pasaron menos de 15 min, y si no lo avisa en la lista. Config en `config/schedules.json`.
 - Por luz (⋯): renombrar, **temporizador** (apagar/prender sola en 15 min…3 h; lo cuenta el
   bulb), **no molestar** (tras un corte de luz se queda apagada), datos del dispositivo.
 
@@ -85,7 +93,7 @@ Alternativa: si ya tenés las keys (ej. de iot.tuya.com / `tinytuya wizard`), pe
 | Método | Ruta | Qué hace |
 |---|---|---|
 | GET | `/api/status` | config, sesión cloud, descubiertos, estado de cada luz |
-| GET | `/api/events` | SSE: `snapshot`, `state`, `discovery`, `party`, `daylight` |
+| GET | `/api/events` | SSE: `snapshot`, `state`, `discovery`, `party`, `daylight`, `schedules` |
 | POST | `/api/devices/:id/set` | `{ values: { switch_led: true, bright_value_v2: 500 }, transitionMs?: 400 }` |
 | POST | `/api/all/set` | mismo body, a todas |
 | POST | `/api/devices/:id/refresh` | re-lee los DPs |
@@ -96,6 +104,9 @@ Alternativa: si ya tenés las keys (ej. de iot.tuya.com / `tinytuya wizard`), pe
 | GET | `/api/daylight/preview?step=15` | curva de las próximas 24 h |
 | POST | `/api/daylight/weather/refresh` | fuerza una consulta del clima |
 | GET | `/api/places?q=` | buscar una ciudad |
+| GET/POST | `/api/schedules` | horarios (con la próxima vez de cada uno) · crear uno |
+| PATCH/DELETE | `/api/schedules/:id` | editar (re-arma: lo que ya tocaba no corre) · borrar |
+| POST | `/api/schedules/try` | hace ya lo que diga el body (el editor, guardado o no) |
 | POST | `/api/party/start` · `/api/party/stop` | `{ config? }` · `{ restore? }` |
 | POST | `/api/setup/qr` | `{ userCode }` → token + QR |
 | GET | `/api/setup/poll?token&userCode` | polea el login; al confirmar baja las keys |
@@ -121,6 +132,8 @@ server/                 el back, en Rust (crate `luces`)
   src/weather.rs        Open-Meteo con caché y tolerancia a fallos
   src/daylight_mode.rs  el bucle de luz natural
   src/party.rs          el bucle de modo fiesta
+  src/schedule.rs       horarios: cuándo toca (hora o sol), fundidos, convivencia con los modos
+  src/clock.rs          hora local de la Mac (fecha de pared ↔ milisegundos)
   src/auto_mode.rs      un solo modo automático a la vez
   src/qr.rs             el QR del setup como PNG
   src/js.rs             semántica de JS donde importa (JSON, orden de DPs, saneo de entradas)
@@ -128,8 +141,8 @@ server/                 el back, en Rust (crate `luces`)
                         daylight (iluminancia, color del cielo, nubes, mapeo a la lámpara)
   tests/                el protocolo contra vectores de tuyapi (byte a byte)
 src/
-  App.tsx, components/{LampCard,MasterPanel,Header,SetupWizard,DaylightView,…}.tsx,
-  lib/{light,scenes,prefs,colour,cct}.ts
+  App.tsx, components/{LampCard,MasterPanel,Header,SetupWizard,DaylightView,SchedulesSheet,…}.tsx,
+  lib/{light,scenes,schedules,prefs,colour,cct}.ts
 deploy/install-launchagent.sh   dejarlo corriendo siempre en la Mac
 docs/INVESTIGACION.md   qué se probó, qué se descubrió, alternativas (BLE, APK, flasheo)
 ```

@@ -233,6 +233,29 @@ pub fn save_modes(modes: &Modes) {
 }
 
 // ---------------------------------------------------------------------------
+// Horarios
+// ---------------------------------------------------------------------------
+
+fn schedules_file() -> PathBuf {
+    config_dir().join("schedules.json")
+}
+
+pub fn load_schedules() -> Vec<crate::schedule::Schedule> {
+    let Some(Value::Object(mut file)) = read_json(&schedules_file()) else { return Vec::new() };
+    let Some(Value::Array(list)) = file.remove("schedules") else { return Vec::new() };
+    let base = crate::schedule::Schedule::default();
+    list.iter().map(|v| crate::schedule::sanitize_schedule(v, &base)).filter(|s| !s.id.is_empty()).collect()
+}
+
+pub fn save_schedules(schedules: &[crate::schedule::Schedule]) {
+    #[derive(Serialize)]
+    struct File<'a> {
+        schedules: &'a [crate::schedule::Schedule],
+    }
+    write_json(&schedules_file(), &File { schedules });
+}
+
+// ---------------------------------------------------------------------------
 // Modo fiesta
 // ---------------------------------------------------------------------------
 

@@ -134,15 +134,6 @@ pub fn sanitize_daylight(input: &Value, base: &DaylightConfig) -> DaylightConfig
     }
 }
 
-/// Rango de un DP según la especificación que bajó la nube, con respaldo razonable.
-fn range(light: &Light, code: &str, fallback: (f64, f64)) -> (f64, f64) {
-    let spec = light.functions().get(code).and_then(|f| serde_json::from_str::<Value>(&f.values).ok());
-    match spec.as_ref().map(|v| (v.get("min").and_then(Value::as_f64), v.get("max").and_then(Value::as_f64))) {
-        Some((Some(min), Some(max))) => (min, max),
-        _ => fallback,
-    }
-}
-
 /// Nubosidad efectiva: la radiación pronosticada es mejor señal que el % de nubes.
 fn cloud_now(snap: Option<&WeatherSnapshot>, at: f64, elevation: f64) -> Cloud {
     let Some(snap) = snap else { return Cloud { value: 0.0, source: CloudSource::SinDatos } };
@@ -165,6 +156,9 @@ struct DaylightState {
     sent: HashMap<String, Sent>,
     /// Luces que apagó alguien más (Google Home, la app, la tecla): no se vuelven a prender solas.
     externally_off: HashSet<String>,
+    /// Luces que está fundiendo un horario (prender o apagar de a poco): el modo no las toca
+    /// hasta que termine. Es un contador: dos horarios sobre la misma luz se pisan sin soltarla.
+    held: HashMap<String, u32>,
     last_sky: Option<SkyStatus>,
     last_target: Option<LightTarget>,
     last_cloud: Option<Cloud>,
@@ -199,6 +193,7 @@ impl Daylight {
                 timer: None,
                 sent: HashMap::new(),
                 externally_off: HashSet::new(),
+                held: HashMap::new(),
                 last_sky: None,
                 last_target: None,
                 last_cloud: None,
@@ -331,6 +326,9 @@ impl Daylight {
             }
             st.sent.clear();
             st.externally_off.clear();
+            // Que al volver a arrancar nadie use el objetivo de la última vez (puede ser de
+            // hace horas): hasta la primera vuelta no hay objetivo.
+            st.last_target = None;
         }
         config::save_modes(&config::Modes { daylight: false });
         self.emit_change();
@@ -397,6 +395,9 @@ impl Daylight {
             let on = is_on(&light.state(), false);
             let decision = {
                 let mut st = self.lock();
+                if st.held.contains_key(&id) {
+                    continue;
+                }
                 let prev = st.sent.get(&id).copied();
                 // Si la luz está apagada y no fui yo quien la apagó, la apagó alguien más: una
                 // automatización de Google Home, la app o la tecla de la pared. No se vuelve a
@@ -452,7 +453,7 @@ impl Daylight {
         let Some(light) = self.manager.get(id).filter(|l| l.is_online()) else { return };
         let (target, cfg, resumed) = {
             let mut st = self.lock();
-            if !st.running {
+            if !st.running || st.held.contains_key(id) {
                 return;
             }
             let Some(target) = st.last_target.filter(|t| t.on) else { return };
@@ -469,6 +470,44 @@ impl Daylight {
                 log(format!("luz natural {}: {e}", light.name()));
             }
         });
+    }
+
+    /// Lo que la luz debería mostrar ahora según el cielo (`None` si el modo no corre o el
+    /// objetivo es tenerlas apagadas).
+    pub fn target_values(&self, light: &Light) -> Option<Map<String, Value>> {
+        let (target, cfg) = {
+            let st = self.lock();
+            if !st.running {
+                return None;
+            }
+            (st.last_target.filter(|t| t.on)?, st.config.clone())
+        };
+        Some(self.values_for(light, &target, &cfg))
+    }
+
+    /// Un horario toma la luz para fundirla: el modo no la toca hasta `release`.
+    pub fn hold(&self, id: &str) {
+        *self.lock().held.entry(id.to_string()).or_default() += 1;
+    }
+
+    pub fn release(&self, id: &str) {
+        let mut st = self.lock();
+        if let Some(n) = st.held.get_mut(id) {
+            *n -= 1;
+            if *n == 0 {
+                st.held.remove(id);
+            }
+        }
+    }
+
+    /// Para los tests de otros módulos: el modo corriendo con un objetivo ya calculado, sin
+    /// tocar `config/` ni salir a buscar el clima.
+    #[cfg(test)]
+    pub(crate) fn fake_running(&self, target: LightTarget) {
+        let mut st = self.lock();
+        st.running = true;
+        st.config = default_daylight();
+        st.last_target = Some(target);
     }
 
     fn values_for(&self, light: &Light, target: &LightTarget, cfg: &DaylightConfig) -> Map<String, Value> {
@@ -493,8 +532,8 @@ impl Daylight {
             values.insert("work_mode".into(), "white".into());
         }
         let (bright_code, temp_code) = if v2 { ("bright_value_v2", "temp_value_v2") } else { ("bright_value", "temp_value") };
-        let (b_min, b_max) = range(light, bright_code, if v2 { (10.0, 1000.0) } else { (25.0, 255.0) });
-        let (t_min, t_max) = range(light, temp_code, if v2 { (0.0, 1000.0) } else { (0.0, 255.0) });
+        let (b_min, b_max) = light.range(bright_code, if v2 { (10.0, 1000.0) } else { (25.0, 255.0) });
+        let (t_min, t_max) = light.range(temp_code, if v2 { (0.0, 1000.0) } else { (0.0, 255.0) });
         values.insert(bright_code.into(), (js::round(b_min + ((b_max - b_min) * target.brightness) / 100.0) as i64).into());
         let t = (target.rendered_cct - cfg.white_min_k) / (cfg.white_max_k - cfg.white_min_k);
         values.insert(temp_code.into(), (js::round(t_min + (t_max - t_min) * t.clamp(0.0, 1.0)) as i64).into());

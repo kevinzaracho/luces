@@ -249,6 +249,15 @@ impl Light {
         self.lock().cfg.functions.clone()
     }
 
+    /// Rango de un DP según la especificación que bajó la nube, con respaldo razonable.
+    pub fn range(&self, code: &str, fallback: (f64, f64)) -> (f64, f64) {
+        let spec = self.lock().cfg.functions.get(code).and_then(|f| serde_json::from_str::<Value>(&f.values).ok());
+        match spec.as_ref().map(|v| (v.get("min").and_then(Value::as_f64), v.get("max").and_then(Value::as_f64))) {
+            Some((Some(min), Some(max))) => (min, max),
+            _ => fallback,
+        }
+    }
+
     pub fn rename(&self, name: &str) {
         self.lock().cfg.name = name.to_string();
         self.emit_change();
@@ -521,6 +530,13 @@ impl Light {
         }
         self.emit_change();
         Ok(true)
+    }
+
+    /// Corta el fundido que esté en curso (los pasos que faltan ya no salen). Bajo el mismo lock
+    /// que `send_step`, para que no se cuele uno.
+    pub fn cancel_fade(&self) {
+        let _st = self.lock();
+        self.fade_token.fetch_add(1, Ordering::SeqCst);
     }
 
     /// `values`: { code -> value } (o dpId directo si no hay mapeo).

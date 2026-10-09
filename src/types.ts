@@ -26,6 +26,7 @@ export type Status = {
   devices: LightSnapshot[];
   party: PartyStatus;
   daylight: DaylightStatus;
+  schedules: SchedulesStatus;
   weatherAttribution: { text: string; url: string };
 };
 
@@ -127,3 +128,30 @@ export type PreviewPoint = { at: number; cct: number; brightness: number; elevat
 export type Place = { name: string; latitude: number; longitude: number; timezone: string; country?: string; admin1?: string };
 
 export type SetupDevice = { id: string; name: string; hasKey: boolean };
+
+export type Schedule = {
+  id: string;
+  enabled: boolean;
+  action: 'on' | 'off';
+  trigger: 'time' | 'sunrise' | 'sunset';
+  /** "HH:MM", hora de la Mac */
+  time: string;
+  /** minutos antes (-) o después (+) del sol */
+  offsetMin: number;
+  /** 0 = domingo … 6 = sábado; vacío = una sola vez */
+  days: number[];
+  /** ids; vacío = todas */
+  lights: string[];
+  look: 'keep' | 'natural' | 'white';
+  brightness: number;
+  temperature: number;
+  fadeMin: number;
+  armedAt: number;
+  last?: { at: number; ok: boolean; note: string };
+  /** próxima vez que corre (ms), si está activo */
+  next: number | null;
+};
+
+export type ScheduleDraft = Omit<Schedule, 'id' | 'armedAt' | 'last' | 'next'>;
+
+export type SchedulesStatus = { schedules: Schedule[]; timezone: string };

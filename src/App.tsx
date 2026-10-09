@@ -6,7 +6,10 @@ import { MasterPanel } from './components/MasterPanel.tsx';
 import { SetupWizard } from './components/SetupWizard.tsx';
 import { loadPrefs, savePrefs } from './lib/prefs.ts';
 import { DaylightView } from './components/DaylightView.tsx';
-import type { DaylightStatus, Found, LightSnapshot, PartyStatus, Status } from './types.ts';
+import type { DaylightStatus, Found, LightSnapshot, PartyStatus, SchedulesStatus, Status } from './types.ts';
+
+/** Un server viejo (sin horarios) no tiene que dejar la app en blanco. */
+const NO_SCHEDULES: SchedulesStatus = { schedules: [], timezone: '' };
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
@@ -17,6 +20,7 @@ export default function App() {
   const [transitionMs, setTransitionMs] = useState(() => loadPrefs().transitionMs);
   const [party, setParty] = useState<PartyStatus | null>(null);
   const [daylight, setDaylight] = useState<DaylightStatus | null>(null);
+  const [schedules, setSchedules] = useState<SchedulesStatus | null>(null);
   const [showDaylight, setShowDaylight] = useState(false);
 
   const load = useCallback(async () => {
@@ -27,6 +31,7 @@ export default function App() {
       setDiscovered(s.discovered);
       setParty(s.party);
       setDaylight(s.daylight);
+      setSchedules(s.schedules);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -41,6 +46,7 @@ export default function App() {
       discovery: (found) => setDiscovered(found),
       party: (p) => setParty(p),
       daylight: (d) => setDaylight(d),
+      schedules: (s) => setSchedules(s),
     });
   }, [load]);
 
@@ -96,7 +102,14 @@ export default function App() {
         }}
         onSetup={() => setShowSetup(true)}
       />
-      <MasterPanel lights={lights} transitionMs={transitionMs} party={party ?? status.party} daylight={dl} onDaylight={() => setShowDaylight(true)} />
+      <MasterPanel
+        lights={lights}
+        transitionMs={transitionMs}
+        party={party ?? status.party}
+        daylight={dl}
+        schedules={schedules ?? status.schedules ?? NO_SCHEDULES}
+        onDaylight={() => setShowDaylight(true)}
+      />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {lights.map((l, i) => (
           <LampCard key={l.id} light={l} transitionMs={transitionMs} index={i} />
