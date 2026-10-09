@@ -38,11 +38,16 @@ El server en modo dev no se recarga solo al editar: cortar y volver a correr `pn
   (El router del ISP está detrás de CGNAT, así que port-forwarding no es opción igual.)
 - **Siempre corriendo:** `pnpm build && zsh deploy/install-launchagent.sh` instala un
   LaunchAgent que arranca el server con la sesión y lo relanza si muere
-  (`--remove` para sacarlo). Log en `~/Library/Logs/luces.log`. El binario va dentro de una
-  app mínima (`Luces.app`, `com.kevin.luces`) porque macOS sólo le da permiso de **red local**
-  a un servicio con identidad propia: la primera vez, y después de cada recompilación, pregunta
-  si "Luces" puede buscar dispositivos en la red local → Permitir. Sin eso no llega a las luces.
-  Ojo: si la Mac se duerme, el server se duerme con ella.
+  (`--remove` para sacarlo). Log en `~/Library/Logs/luces.log`. Después de cambiar algo, el
+  mismo comando lo recompila y lo reinicia.
+  macOS sólo le da permiso de **red local** a un servicio con identidad propia, y lo recuerda
+  por la firma de la app. Por eso el LaunchAgent corre `Luces.app` (`com.kevin.luces`, en
+  `~/Library/Application Support/Luces/`): un lanzador mínimo (`deploy/launcher.c`) que se
+  compila y firma una sola vez y arranca el server como proceso hijo. La primera vez macOS
+  pregunta si "Luces" puede buscar dispositivos en la red local → Permitir; las recompilaciones
+  del server no lo vuelven a pedir (sólo si cambia el lanzador). Sin ese permiso no llega a las luces.
+  Ojo: si la Mac se duerme, el server se duerme con ella (los horarios pendientes se hacen al
+  despertarse, hasta 15 min tarde).
 
 ## Funciones
 
@@ -144,6 +149,7 @@ src/
   App.tsx, components/{LampCard,MasterPanel,Header,SetupWizard,DaylightView,SchedulesSheet,…}.tsx,
   lib/{light,scenes,schedules,prefs,colour,cct}.ts
 deploy/install-launchagent.sh   dejarlo corriendo siempre en la Mac
+deploy/launcher.c       el lanzador fijo de Luces.app (para no perder el permiso de red local)
 docs/INVESTIGACION.md   qué se probó, qué se descubrió, alternativas (BLE, APK, flasheo)
 ```
 
