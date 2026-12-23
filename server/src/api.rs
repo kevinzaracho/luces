@@ -124,13 +124,11 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/setup/manual", post(setup_manual))
         .with_state(app);
     // Front buildeado: archivos de dist/ y, para cualquier otra ruta, index.html (SPA).
+    // Siempre montado: ServeDir mira el disco en cada pedido (sin dist/ da 404). Decidirlo una sola
+    // vez al arrancar dejó al server del LaunchAgent 8 días sin web porque al bootear no vio dist/.
     let dist = config::dist_dir();
-    if dist.exists() {
-        let index = ServeFile::new(dist.join("index.html"));
-        api.fallback_service(ServeDir::new(dist).fallback(index))
-    } else {
-        api
-    }
+    let index = ServeFile::new(dist.join("index.html"));
+    api.fallback_service(ServeDir::new(dist).fallback(index))
 }
 
 // ---- SSE ----
