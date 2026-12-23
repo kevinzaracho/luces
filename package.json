@@ -2,6 +2,7 @@
   "name": "luces",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@10.34.4",
   "scripts": {

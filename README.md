@@ -1,6 +1,6 @@
 # luces
 
-Control local (sin nube) de las 3 luces Tuya del depto desde una web app propia.
+Control local (sin nube) de luces Tuya desde una web app propia.
 Vite + React + Tailwind en el front; Rust (tokio + axum) en el back, con el protocolo local
 de Tuya implementado a mano (sin `tuyapi`).
 
@@ -35,7 +35,7 @@ El server en modo dev no se recarga solo al editar: cortar y volver a correr `pn
 - **Desde afuera:** una VPN a casa. Lo más simple es [Tailscale](https://tailscale.com):
   se instala en la Mac y en el celu, y abrís `http://<nombre-de-la-mac>:3080` desde cualquier
   lado como si estuvieras en casa. Cero puertos abiertos en el router, cero exposición pública.
-  (El router del ISP está detrás de CGNAT, así que port-forwarding no es opción igual.)
+  (Con un ISP que usa CGNAT, abrir puertos ni siquiera es opción.)
 - **Siempre corriendo:** `pnpm build && zsh deploy/install-launchagent.sh` instala un
   LaunchAgent que arranca el server con la sesión y lo relanza si muere
   (`--remove` para sacarlo). Log en `~/Library/Logs/luces.log`. Después de cambiar algo, el
@@ -91,7 +91,8 @@ Home Assistant: login por QR con la app Smart Life.
    y los guarda en `config/devices.json` (gitignored). Listo, de ahí en más no toca la nube.
 
 Alternativa: si ya tenés las keys (ej. de iot.tuya.com / `tinytuya wizard`), pegarlas en
-"Ya tengo las local keys (manual)".
+"Ya tengo las local keys (manual)", o copiar `config/devices.example.json` como
+`config/devices.json` y completarlo.
 
 ## API del server
 
@@ -156,3 +157,7 @@ docs/INVESTIGACION.md   qué se probó, qué se descubrió, alternativas (BLE, A
 Los tests del server (`cargo test --manifest-path server/Cargo.toml`) cubren el modelo solar y
 de luz natural contra tablas de referencia, el protocolo contra tuyapi, y la conexión, los
 fundidos y la reconexión contra un foco simulado.
+
+## Licencia
+
+[MIT](LICENSE)

@@ -363,6 +363,20 @@ pub fn save_daylight(cfg: &DaylightConfig) {
 mod tests {
     use super::*;
 
+    /// El ejemplo que se copia para cargar las luces a mano tiene que seguir siendo válido.
+    #[test]
+    fn el_ejemplo_de_devices_json_se_puede_usar() {
+        let example = read_json(&root().join("config/devices.example.json")).expect("config/devices.example.json");
+        let devices: Vec<DeviceConfig> = serde_json::from_value(example["devices"].clone()).unwrap();
+        assert!(!devices.is_empty());
+        for d in &devices {
+            assert!(!d.id.is_empty() && !d.name.is_empty());
+            assert_eq!(d.key.len(), 16, "las local keys tienen 16 caracteres");
+            assert!(crate::tuya::protocol::Version::parse(&d.version).is_some());
+            assert!(d.extra.is_empty(), "campos desconocidos: {:?}", d.extra);
+        }
+    }
+
     #[test]
     fn lee_devices_json_tolerando_tipos_raros() {
         let d: DeviceConfig = serde_json::from_value(serde_json::json!({

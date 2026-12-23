@@ -6,6 +6,8 @@ Fecha: 2026-08-24. Red: WiFi de 2.4 GHz, 192.168.1.0/24.
 
 Escaneo UDP (`tinytuya scan` y luego `pnpm scan`, implementación propia; hoy en Rust):
 
+(Los ids y las MAC de esta tabla son inventados.)
+
 | IP | Device ID | MAC | Versión | Producto |
 |---|---|---|---|---|
 | 192.168.1.5 | `bf0123456789abcdefghil` | bc:35:1e:00:00:01 | 3.5 | `keytfesxxsqewnqy` |
@@ -72,8 +74,7 @@ la comunidad (`tuyapi`, `tinytuya`). No hay un atajo local: la key sale de la nu
 - `pnpm scan`: descubrimiento de los 3 bulbs (formato 6699 verificado).
 - Server con conexión persistente a cada luz, reconexión, mapeo DP↔code, SSE.
 - Web con setup por QR, dashboard con toggle/brillo/temperatura/color y control "todas".
-- Keys obtenidas por QR el 2026-08-24;
-  las 3 conectan por 3.5 y responden a set en local. Producto real: `wvpy9j8l5tl6wori`
+- Keys obtenidas por QR el 2026-08-24; las 3 conectan por 3.5 y responden a set en local. Producto real: `wvpy9j8l5tl6wori`
   (categoría `dj` = lámpara), DPs 20–34 + 210.
 - Gotcha del API sharing: `/v1.0/m/life/ha/home/devices` espera el `ownerId` de la casa como
   `homeId`, no el `id` (si no: "permission deny 1106"). El poll del QR devuelve

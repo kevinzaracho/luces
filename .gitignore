@@ -1,11 +1,9 @@
 node_modules
 dist
 server/target
-config/devices.json
-config/session.json
-config/party.json
-config/daylight.json
-config/modes.json
-config/schedules.json
+# Todo lo de config/ es de cada casa (ids, local keys, tokens): sólo se versiona la documentación
+config/*
+!config/README.md
+!config/devices.example.json
 .claude/
 .DS_Store

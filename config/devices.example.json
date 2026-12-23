@@ -1,0 +1,11 @@
+{
+  "devices": [
+    {
+      "id": "bf0123456789abcdefghij",
+      "name": "Luz del living",
+      "key": "k3y-de-prueba-16",
+      "version": "3.5",
+      "ip": "192.168.1.9"
+    }
+  ]
+}
